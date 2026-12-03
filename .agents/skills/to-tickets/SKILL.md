@@ -46,12 +46,14 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 - **Title**: short descriptive name
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
+- **Seams**: the public interfaces the ticket's tests go through, each with a one-line note on what it catches (for example "the provider, through its hook, against the in-memory repository: catches persistence and failure handling")
 
 Ask the user:
 
 - Does the granularity feel right? (too coarse / too fine)
 - Are the blocking edges correct: does each ticket only depend on tickets that genuinely gate it?
 - Should any tickets be merged or split further?
+- Are the seams the right places to test?
 
 Iterate until the user approves the breakdown.
 
@@ -76,6 +78,8 @@ Do NOT close or modify any parent issue.
 
 **Status:** ready-for-agent
 
+**Seams:** the agreed test seams, one line each with what it catches.
+
 - [ ] Acceptance criterion 1
 - [ ] Acceptance criterion 2
 
@@ -96,10 +100,14 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 - [ ] Criterion 1
 - [ ] Criterion 2
 
+## Seams
+
+- The agreed test seams, one line each: the public interface and what testing there catches.
+
 ## Blocked by
 
 - A reference to each blocking ticket, or "None (can start immediately)". Omit this section when blockers were set as native edges.
 
 </issue-template>
 
-In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+The Seams section is the user's agreement to those seams: the implementing agent tests there without asking again. In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.

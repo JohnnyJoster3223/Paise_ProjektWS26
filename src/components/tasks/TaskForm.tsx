@@ -1,8 +1,6 @@
-import { Plus } from 'lucide-react';
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { useTasks } from '@/application/hooks/useTasks';
+import type { SaveTaskResult } from '@/application/hooks/useTasks';
 import {
-  emptyTaskInput,
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
   type TaskInput,
@@ -13,10 +11,32 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
-/** Form for capturing a new task. Validation messages come from the Domain Core. */
-export function TaskForm({ disabled = false }: { disabled?: boolean }) {
-  const { createTask } = useTasks();
-  const [input, setInput] = useState<TaskInput>(emptyTaskInput);
+interface TaskFormProps {
+  /** Accessible name of the form, e.g. "New task" or "Edit task". */
+  label: string;
+  /** The values the form starts from, and returns to after a successful save. */
+  initialInput: TaskInput;
+  submitLabel: ReactNode;
+  /** Validates and saves the input; the form shows the outcome. */
+  onSubmit: (input: TaskInput) => Promise<SaveTaskResult>;
+  /** Called after storage confirmed the save. */
+  onSaved?: () => void;
+  /** Shows a Cancel button that discards the typed values. */
+  onCancel?: () => void;
+  disabled?: boolean;
+}
+
+/** Form for creating or editing a task. Validation messages come from the Domain Core. */
+export function TaskForm({
+  label,
+  initialInput,
+  submitLabel,
+  onSubmit,
+  onSaved,
+  onCancel,
+  disabled = false,
+}: TaskFormProps) {
+  const [input, setInput] = useState<TaskInput>(initialInput);
   const [errors, setErrors] = useState<TaskInputErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   const id = useId();
@@ -28,13 +48,14 @@ export function TaskForm({ disabled = false }: { disabled?: boolean }) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setIsSaving(true);
-    const result = await createTask(input);
+    const result = await onSubmit(input);
     setIsSaving(false);
     if (result.status === 'invalid') {
       setErrors(result.errors);
     } else if (result.status === 'saved') {
-      setInput(emptyTaskInput());
+      setInput(initialInput);
       setErrors({});
+      onSaved?.();
     } else {
       // Storage failed: keep what the user typed so they can retry.
       setErrors({});
@@ -43,7 +64,7 @@ export function TaskForm({ disabled = false }: { disabled?: boolean }) {
 
   return (
     // noValidate: the Domain Core's messages replace the browser's own.
-    <form noValidate onSubmit={handleSubmit} aria-label="New task" className="space-y-4">
+    <form noValidate onSubmit={handleSubmit} aria-label={label} className="space-y-4">
       <Field id={`${id}-title`} label="Title" error={errors.title}>
         <Input
           id={`${id}-title`}
@@ -114,10 +135,16 @@ export function TaskForm({ disabled = false }: { disabled?: boolean }) {
           </select>
         </Field>
       </div>
-      <Button type="submit" disabled={disabled || isSaving}>
-        <Plus aria-hidden="true" />
-        {isSaving ? 'Saving…' : 'Add task'}
-      </Button>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={disabled || isSaving}>
+          {isSaving ? 'Saving…' : submitLabel}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" disabled={isSaving} onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

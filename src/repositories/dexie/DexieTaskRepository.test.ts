@@ -70,6 +70,18 @@ describe('DexieTaskRepository', () => {
     expect((await repository.getAll()).map((t) => t.title)).toEqual(['Renamed']);
   });
 
+  it('deletes a task by id, ignoring an unknown id', async () => {
+    const repository = new DexieTaskRepository(freshDatabase().connect());
+    const kept = task('a', '2026-12-03T09:00:00.000Z');
+    await repository.save(kept);
+    await repository.save(task('b', '2026-12-03T10:00:00.000Z'));
+
+    await repository.delete('b');
+    await repository.delete('missing');
+
+    expect(await repository.getAll()).toEqual([kept]);
+  });
+
   it('reports storage failures as a PersistenceError', async () => {
     const db = freshDatabase().connect();
     const repository = new DexieTaskRepository(db);
@@ -78,6 +90,7 @@ describe('DexieTaskRepository', () => {
     await expect(repository.save(task('a', '2026-12-03T09:00:00.000Z'))).rejects.toBeInstanceOf(
       PersistenceError,
     );
+    await expect(repository.delete('a')).rejects.toBeInstanceOf(PersistenceError);
     await expect(repository.getAll()).rejects.toBeInstanceOf(PersistenceError);
   });
 });

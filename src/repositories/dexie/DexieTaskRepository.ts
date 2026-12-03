@@ -18,6 +18,10 @@ export class DexieTaskRepository implements TaskRepository {
   async save(task: TaskRecord): Promise<void> {
     await translateErrors('save the task', () => this.db.tasks.put(task));
   }
+
+  async delete(id: string): Promise<void> {
+    await translateErrors('delete the task', () => this.db.tasks.delete(id));
+  }
 }
 
 /** Runs a storage operation and turns any exception into a `PersistenceError`. */
