@@ -17,6 +17,8 @@ import { emptyTaskInput } from '@/domain/tasks/validateTaskInput';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 
+type PendingAction = { action: 'edit' | 'delete'; id: string };
+
 const IMPORTANCE_LABELS = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High' } as const;
 
 export function TasksView() {
@@ -31,8 +33,9 @@ export function TasksView() {
     deleteTask,
   } = useTasks();
   // At most one task is edited or awaiting delete confirmation at a time.
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const editingId = pending?.action === 'edit' ? pending.id : null;
+  const deletingId = pending?.action === 'delete' ? pending.id : null;
   const [isDeleting, setIsDeleting] = useState(false);
 
   async function confirmDelete(id: string) {
@@ -40,7 +43,7 @@ export function TasksView() {
     const result = await deleteTask(id);
     setIsDeleting(false);
     if (result.status === 'deleted') {
-      setDeletingId(null);
+      setPending(null);
     }
   }
 
@@ -62,7 +65,7 @@ export function TasksView() {
       )}
 
       <TaskForm
-        name="New task"
+        label="New task"
         initialInput={emptyTaskInput()}
         submitLabel={
           <>
@@ -95,12 +98,13 @@ export function TasksView() {
               task.id === editingId ? (
                 <li key={task.id} className="p-3">
                   <TaskForm
-                    name="Edit task"
+                    label="Edit task"
                     initialInput={taskToInput(task)}
                     submitLabel="Save changes"
                     onSubmit={(input) => updateTask(task.id, input)}
-                    onSaved={() => setEditingId(null)}
-                    onCancel={() => setEditingId(null)}
+                    onSaved={() => setPending(null)}
+                    onCancel={() => setPending(null)}
+                    disabled={!isReady}
                   />
                 </li>
               ) : (
@@ -146,10 +150,7 @@ export function TasksView() {
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Edit ${task.title}`}
-                      onClick={() => {
-                        setDeletingId(null);
-                        setEditingId(task.id);
-                      }}
+                      onClick={() => setPending({ action: 'edit', id: task.id })}
                     >
                       <Pencil aria-hidden="true" />
                     </Button>
@@ -157,10 +158,7 @@ export function TasksView() {
                       variant="ghost"
                       size="icon-sm"
                       aria-label={`Delete ${task.title}`}
-                      onClick={() => {
-                        setEditingId(null);
-                        setDeletingId(task.id);
-                      }}
+                      onClick={() => setPending({ action: 'delete', id: task.id })}
                     >
                       <Trash2 aria-hidden="true" />
                     </Button>
@@ -184,7 +182,7 @@ export function TasksView() {
                         variant="outline"
                         size="sm"
                         disabled={isDeleting}
-                        onClick={() => setDeletingId(null)}
+                        onClick={() => setPending(null)}
                       >
                         Keep task
                       </Button>

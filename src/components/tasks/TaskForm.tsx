@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 interface TaskFormProps {
   /** Accessible name of the form, e.g. "New task" or "Edit task". */
-  name: string;
+  label: string;
   /** The values the form starts from, and returns to after a successful save. */
   initialInput: TaskInput;
   submitLabel: ReactNode;
@@ -28,7 +28,7 @@ interface TaskFormProps {
 
 /** Form for creating or editing a task. Validation messages come from the Domain Core. */
 export function TaskForm({
-  name,
+  label,
   initialInput,
   submitLabel,
   onSubmit,
@@ -64,7 +64,7 @@ export function TaskForm({
 
   return (
     // noValidate: the Domain Core's messages replace the browser's own.
-    <form noValidate onSubmit={handleSubmit} aria-label={name} className="space-y-4">
+    <form noValidate onSubmit={handleSubmit} aria-label={label} className="space-y-4">
       <Field id={`${id}-title`} label="Title" error={errors.title}>
         <Input
           id={`${id}-title`}
