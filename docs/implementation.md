@@ -56,6 +56,7 @@ The baseline does not specify these interactions:
 | Delete | The task is removed from every schedule, in the same storage transaction as the deletion (FR-TM-03, NFR-04). |
 | Mark completed | The task stays in its schedule, labelled *Completed* (NFR-02). Regenerating that date drops it and frees its time. |
 | Mark unfinished again | Allowed (undo of a mistaken completion); the task becomes a schedule candidate again. |
+| Remove an availability window | Tasks scheduled inside that window are removed from that date's schedule and become unscheduled. Otherwise they would sit outside any saved window (FR-DP-05). |
 
 ### 2.7 The clock is injected at the application layer
 
@@ -73,6 +74,7 @@ The baseline does not specify these interactions:
 - **Project layout:** Vite `react-ts` project at the repository root, so source paths match the architecture's tiers.
 - **Toolchain:** npm, Node version pinned (`.nvmrc` and `engines`), TypeScript `strict`, ESLint (template default), Prettier.
 - **Duration input:** required positive whole minutes, pre-filled with 30 so a title is all a user must type (FR-TM-01, FR-TM-05).
+- **Input limits:** title trimmed and 1–200 characters, description at most 2000 characters, duration 1–1440 minutes (a longer task could never fit a day).
 - **UI language and formats:** English UI, 24-hour `HH:mm` times, dates in the browser's locale format.
 - **Dependency policy:** runtime dependencies are limited to the Phase 2 stack (React, Dexie, Tailwind CSS, shadcn/ui components as needed, Lucide). Any other dependency needs a stated justification in its PR. No router, form, date, state, or UUID library (`crypto.randomUUID()` is built in).
 - **Configuration:** the app has no credentials. Any configuration (such as a deployment base path) comes from Vite environment variables, never from hard-coded values.
