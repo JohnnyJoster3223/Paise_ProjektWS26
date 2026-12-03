@@ -135,6 +135,10 @@ export function TasksProvider({
       if (!isReady || current === undefined) {
         return { status: 'failed' };
       }
+      if (current.isCompleted === isCompleted) {
+        // A view that was out of date asked for the state the task already has.
+        return { status: 'saved', task: current };
+      }
       const task = setTaskCompletion(current, isCompleted, clock());
       try {
         await taskRepository.save(task);

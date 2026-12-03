@@ -43,7 +43,7 @@ Append new entries at the end: the ADRs cite these section numbers, so existing 
 - **Baseline:** three views: Dashboard, Task Management, Daily Schedule.
 - **Change:** two views, switched by plain application state:
   - **Plan:** a date picker defaulting to today, the next-task banner when the date is today, availability windows, the daily schedule, and unscheduled tasks.
-  - **Tasks:** the priority-ranked task list plus create, edit, and delete.
+  - **Tasks:** the priority-ranked task list plus create, edit, and delete, and a section of completed tasks that can be marked unfinished again.
 - **Why:** the Dashboard was the Daily Schedule for today plus the next-task banner. With two views a router adds more (route config, base path handling) than it removes.
 
 ### 2.6 Task changes while a task is in a daily schedule
@@ -82,6 +82,12 @@ The baseline does not specify these interactions:
 - **Baseline:** ADR-0004's `useTasks().createTask(data: Omit<TaskRecord, 'id' | 'createdAt' | 'updatedAt'>)` resolves to the new task's id; `error` is a generic `Error`.
 - **Change:** `createTask(input: TaskInput)` takes the form's raw values (title, description, and duration as typed), validates them with the Domain Core, and resolves to `{ status: 'saved', task }`, `{ status: 'invalid', errors }` (one message per field), or `{ status: 'failed' }` (storage rejected; `error` holds a user-facing message). `createTask` is refused while `isReady` is false (the start-up load has not succeeded), so a list of only new tasks never hides tasks that could not be read. The provider assigns the id (`crypto.randomUUID()`), `isCompleted: false`, and the timestamps from its clock.
 - **Why:** validation lives in the Domain Core and the Application layer must never persist invalid input, so the provider is the place that validates. Returning the outcome lets the form show field messages, reset after a save, and keep the user's input after a storage failure.
+
+### 2.11 Completion is two actions that report the outcome
+
+- **Baseline:** ADR-0004's `useTasks().toggleTaskCompletion(id: string)` flips the stored state and resolves to `void`.
+- **Change:** `completeTask(id)` marks an unfinished task completed and `uncompleteTask(id)` marks a completed task unfinished again (§2.6). Both resolve to `{ status: 'saved', task }` or `{ status: 'failed' }` (storage rejected, or the start-up load has not succeeded; `error` holds a user-facing message). The Domain Core's `setTaskCompletion` builds the new record and stamps `updatedAt` from the provider's clock.
+- **Why:** the Tasks view shows the two actions as separate buttons in separate lists, so each call site states its intent; a toggle would flip a task back that a stale view still showed in its old state; asking for the state a task already has changes nothing. Reporting the outcome lets the view keep the button disabled until storage answers, as with create, edit and delete.
 
 ## 3. Technical Decisions
 

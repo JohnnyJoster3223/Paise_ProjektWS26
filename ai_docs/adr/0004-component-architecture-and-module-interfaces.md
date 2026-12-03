@@ -184,6 +184,10 @@ export type CreateTaskResult = // Phase 3 (§2.10)
   | { status: 'invalid'; errors: TaskInputErrors }
   | { status: 'failed' };
 
+export type CompletionResult = // Phase 3 (§2.11)
+  | { status: 'saved'; task: TaskRecord }
+  | { status: 'failed' };
+
 export interface UseTasksResult {
   tasks: TaskRecord[];
   isLoading: boolean;
@@ -192,7 +196,8 @@ export interface UseTasksResult {
   createTask: (input: TaskInput) => Promise<CreateTaskResult>; // raw form values
   dismissError: () => void;
   updateTask: (task: TaskRecord) => Promise<void>;
-  toggleTaskCompletion: (id: string) => Promise<void>;
+  completeTask: (id: string) => Promise<CompletionResult>; // Phase 3 (§2.11)
+  uncompleteTask: (id: string) => Promise<CompletionResult>; // Phase 3 (§2.11)
   deleteTask: (id: string) => Promise<void>;
   refreshTasks: () => Promise<void>;
 }

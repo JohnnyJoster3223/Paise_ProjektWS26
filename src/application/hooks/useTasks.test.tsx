@@ -545,3 +545,23 @@ describe('useTasks: completion storage failure (NFR-04)', () => {
     expect(await repository.getAll()).toEqual([savedTask]);
   });
 });
+
+describe('useTasks: completion that is already in place', () => {
+  it('leaves a task untouched when it already has the requested state', async () => {
+    const completed: TaskRecord = { ...savedTask, id: 'done', title: 'Done', isCompleted: true };
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask, completed] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let completing: Awaited<ReturnType<typeof result.current.completeTask>> | undefined;
+    let reopening: Awaited<ReturnType<typeof result.current.uncompleteTask>> | undefined;
+    await act(async () => {
+      completing = await result.current.completeTask('done');
+      reopening = await result.current.uncompleteTask('saved-1');
+    });
+
+    expect(completing).toEqual({ status: 'saved', task: completed });
+    expect(reopening).toEqual({ status: 'saved', task: savedTask });
+    expect(await repository.getAll()).toEqual([savedTask, completed]);
+  });
+});
