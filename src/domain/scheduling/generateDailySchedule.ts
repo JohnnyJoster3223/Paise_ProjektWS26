@@ -3,6 +3,7 @@ import type { DailyScheduleRecord, ScheduledTaskAllocation } from '../models/dai
 import type { TaskRecord } from '../models/task';
 import { compareTasksByPriority } from '../priority/calculatePriority';
 import type { CalendarDate } from '../time/calendarDate';
+import { clipWindowsToNow } from './clipWindowsToNow';
 import { normalizeWindows } from './normalizeWindows';
 import { toTimeString } from './timeOfDay';
 
@@ -50,7 +51,8 @@ export function findUnscheduledTasks(
 /**
  * Places the unfinished tasks into the date's availability windows (ADR-0003):
  * in priority order, each as one whole block in the earliest window with
- * enough time left (atomic slot allocation).
+ * enough time left (atomic slot allocation). Today's windows are clipped
+ * to what is still ahead of `now` (docs/implementation.md §2.4).
  */
 export function generateDailySchedule(
   tasks: readonly TaskRecord[],
@@ -59,7 +61,7 @@ export function generateDailySchedule(
   now: Date,
 ): ScheduleResult {
   // Each window keeps a cursor: the minute from which it is still free.
-  const slots = normalizeWindows(windows).map((interval) => ({
+  const slots = normalizeWindows(clipWindowsToNow(windows, date, now)).map((interval) => ({
     ...interval,
     cursor: interval.start,
   }));

@@ -216,3 +216,56 @@ describe('generateDailySchedule: which tasks are candidates', () => {
     expect(forwards).toEqual(['a 09:00-09:30', 'b 09:30-10:00', 'c 10:00-10:30']);
   });
 });
+
+describe("generateDailySchedule: today's schedule starts from now", () => {
+  const today = '2026-12-04';
+  // 14:02 local time on the schedule's own date.
+  const afternoonNow = new Date(2026, 11, 4, 14, 2);
+
+  function scheduleToday(tasks: TaskRecord[], windows: AvailabilityWindowRecord[], at: Date) {
+    const result = generateDailySchedule(tasks, windows, today, at);
+    // Against the windows as clipped by hand: nothing may start before 14:05.
+    const ahead = windows
+      .filter((w) => w.endTime > '14:05')
+      .map((w) => (w.startTime < '14:05' ? { ...w, startTime: '14:05' } : w));
+    expect(findScheduleViolations(result.schedule, tasks, ahead)).toEqual([]);
+    return result;
+  }
+
+  it('places nothing before now rounded up to the next 5 minutes', () => {
+    const tasks = [task('first', 60, { importance: 'HIGH' }), task('second', 30)];
+
+    const result = scheduleToday(tasks, [window('13:00', '16:00')], afternoonNow);
+
+    expect(describeSchedule(result)).toEqual(['first 14:05-15:05', 'second 15:05-15:35']);
+  });
+
+  it('does not use windows that ended before now', () => {
+    const tasks = [task('a', 30)];
+
+    const result = scheduleToday(
+      tasks,
+      [window('09:00', '12:00'), window('15:00', '16:00')],
+      afternoonNow,
+    );
+
+    expect(describeSchedule(result)).toEqual(['a 15:00-15:30']);
+  });
+
+  it('leaves the tasks unscheduled when no time is left today', () => {
+    const tasks = [task('a', 30)];
+
+    const result = scheduleToday(tasks, [window('09:00', '12:00')], afternoonNow);
+
+    expect(describeSchedule(result)).toEqual([]);
+    expect(describeUnscheduled(result)).toEqual(['a: EXCEEDS_REMAINING_CAPACITY']);
+  });
+
+  it('does not fit a task into the part of a window that has passed', () => {
+    const tasks = [task('long', 60)];
+
+    const result = scheduleToday(tasks, [window('13:30', '15:00')], afternoonNow);
+
+    expect(describeUnscheduled(result)).toEqual(['long: EXCEEDS_REMAINING_CAPACITY']);
+  });
+});

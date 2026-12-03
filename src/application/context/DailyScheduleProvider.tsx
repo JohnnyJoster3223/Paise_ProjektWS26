@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import { findScheduleCandidates } from '@/domain/scheduling/findScheduleCandidates';
+import { findNextTask } from '@/domain/scheduling/findNextTask';
 import {
   findUnscheduledTasks,
   generateDailySchedule,
@@ -161,18 +162,42 @@ export function DailyScheduleProvider({
     clock,
   ]);
 
+  const isToday = selectedDate === toCalendarDate(clock());
+
+  const nextTask = useMemo<ScheduledItem | null>(() => {
+    if (!tasksReady) return null;
+    const block = findNextTask(schedule, tasks, clock());
+    // findNextTask only returns blocks of tasks it was given.
+    return block === undefined
+      ? null
+      : { task: tasksById.get(block.taskId)!, startTime: block.startTime, endTime: block.endTime };
+  }, [schedule, tasks, tasksById, tasksReady, clock]);
+
   const state = useMemo<UseDailyScheduleResult>(
     () => ({
       hasSchedule: schedule !== undefined,
       scheduledItems,
       unscheduledItems,
+      isToday,
+      nextTask,
       isLoading,
       isReady,
       error,
       generate,
       dismissError,
     }),
-    [schedule, scheduledItems, unscheduledItems, isLoading, isReady, error, generate, dismissError],
+    [
+      schedule,
+      scheduledItems,
+      unscheduledItems,
+      isToday,
+      nextTask,
+      isLoading,
+      isReady,
+      error,
+      generate,
+      dismissError,
+    ],
   );
 
   return <DailyScheduleContext value={state}>{children}</DailyScheduleContext>;
