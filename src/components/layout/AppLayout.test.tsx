@@ -1,19 +1,31 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { TasksProvider } from '@/application/context/TasksProvider';
+import { InMemoryTaskRepository } from '@/repositories/memory/InMemoryTaskRepository';
 import { AppLayout } from './AppLayout';
 
 afterEach(cleanup);
 
+const fixedClock = () => new Date('2026-12-03T09:00:00.000Z');
+
+function renderApp() {
+  return render(
+    <TasksProvider taskRepository={new InMemoryTaskRepository()} clock={fixedClock}>
+      <AppLayout />
+    </TasksProvider>,
+  );
+}
+
 describe('AppLayout', () => {
   it('opens on the Plan view', () => {
-    render(<AppLayout />);
+    renderApp();
 
     expect(screen.getByRole('heading', { name: 'Plan' })).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Tasks' })).toBeNull();
   });
 
   it('switches between the Plan and Tasks views with one click', () => {
-    render(<AppLayout />);
+    renderApp();
 
     fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
     expect(screen.getByRole('heading', { name: 'Tasks' })).toBeDefined();

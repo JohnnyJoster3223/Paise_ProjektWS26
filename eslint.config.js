@@ -15,6 +15,25 @@ const otherTiers = '(^|/)(application|components|repositories)(/|$)';
 const CLOCK_MODULE = 'src/application/clock.ts';
 const systemTimeMessage = `Read the time through the injected clock (${CLOCK_MODULE}), never the system clock.`;
 
+// Domain Core boundary. `extraAllowed` is a regex alternative (e.g. '|vitest$')
+// for further permitted import paths.
+const DOMAIN_TESTS = 'src/domain/**/*.test.{ts,tsx}';
+const domainImportRestrictions = (extraAllowed) => ({
+  patterns: [
+    {
+      // Anything that is neither a relative path nor `@/domain/...`.
+      regex: `^(?![.]|@/domain(/|$)${extraAllowed})`,
+      message:
+        'The Domain Core imports nothing outside itself: no React, Dexie, or third-party package, and no other tier.',
+    },
+    {
+      regex: otherTiers,
+      message:
+        'The Domain Core must not import the Application, Presentation, or Persistence tier.',
+    },
+  ],
+});
+
 export default defineConfig([
   globalIgnores(['dist', 'coverage']),
   {
@@ -68,26 +87,13 @@ export default defineConfig([
   {
     // Domain Core: pure TypeScript, imports only from within the Domain Core.
     files: ['src/domain/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              // Anything that is neither a relative path nor `@/domain/...`.
-              regex: '^(?![.]|@/domain(/|$))',
-              message:
-                'The Domain Core imports nothing outside itself: no React, Dexie, or third-party package, and no other tier.',
-            },
-            {
-              regex: otherTiers,
-              message:
-                'The Domain Core must not import the Application, Presentation, or Persistence tier.',
-            },
-          ],
-        },
-      ],
-    },
+    ignores: [DOMAIN_TESTS],
+    rules: { 'no-restricted-imports': ['error', domainImportRestrictions('')] },
+  },
+  {
+    // Domain Core tests: the same boundary, plus the test runner.
+    files: [DOMAIN_TESTS],
+    rules: { 'no-restricted-imports': ['error', domainImportRestrictions('|vitest$')] },
   },
   {
     // Presentation: talks to storage only through the Application tier.
