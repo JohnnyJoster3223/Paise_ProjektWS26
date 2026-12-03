@@ -1,0 +1,403 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { describe, expect, it } from 'vitest';
+import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
+import { findScheduleViolations } from '@/domain/scheduling/findScheduleViolations';
+import type { TaskRecord } from '@/domain/models/task';
+import { InMemoryAvailabilityWindowRepository } from '@/repositories/memory/InMemoryAvailabilityWindowRepository';
+import { InMemoryDailyScheduleRepository } from '@/repositories/memory/InMemoryDailyScheduleRepository';
+import { InMemoryTaskRepository } from '@/repositories/memory/InMemoryTaskRepository';
+import { AvailabilityProvider } from '../context/AvailabilityProvider';
+import { DailyScheduleProvider } from '../context/DailyScheduleProvider';
+import { TasksProvider } from '../context/TasksProvider';
+import { useAvailabilityWindows } from './useAvailabilityWindows';
+import { useDailySchedule } from './useDailySchedule';
+import { useTasks } from './useTasks';
+
+// 09:00 local time on 3 December 2026, so "today" is 2026-12-03 in every time zone.
+const fixedClock = () => new Date(2026, 11, 3, 9, 0);
+
+function task(
+  id: string,
+  durationMinutes: number,
+  overrides: Partial<TaskRecord> = {},
+): TaskRecord {
+  return {
+    id,
+    title: `Task ${id}`,
+    durationMinutes,
+    isCompleted: false,
+    createdAt: '2026-12-01T08:00:00.000Z',
+    updatedAt: '2026-12-01T08:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function window(id: string, date: string, startTime: string, endTime: string) {
+  return { id, date, startTime, endTime } satisfies AvailabilityWindowRecord;
+}
+
+const morning = window('morning', '2026-12-03', '09:00', '12:00');
+
+interface Repositories {
+  tasks?: InMemoryTaskRepository;
+  windows?: InMemoryAvailabilityWindowRepository;
+  schedules?: InMemoryDailyScheduleRepository;
+}
+
+function renderUseDailySchedule(repositories: Repositories) {
+  const taskRepository = repositories.tasks ?? new InMemoryTaskRepository();
+  const windowRepository = repositories.windows ?? new InMemoryAvailabilityWindowRepository();
+  const scheduleRepository = repositories.schedules ?? new InMemoryDailyScheduleRepository();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <TasksProvider taskRepository={taskRepository} clock={fixedClock}>
+      <AvailabilityProvider windowRepository={windowRepository} clock={fixedClock}>
+        <DailyScheduleProvider scheduleRepository={scheduleRepository} clock={fixedClock}>
+          {children}
+        </DailyScheduleProvider>
+      </AvailabilityProvider>
+    </TasksProvider>
+  );
+  return renderHook(
+    () => ({
+      schedule: useDailySchedule(),
+      tasks: useTasks(),
+      availability: useAvailabilityWindows(),
+    }),
+    { wrapper },
+  );
+}
+
+/** Waits until tasks, windows and the schedule of the selected date are all read. */
+async function renderReady(repositories: Repositories) {
+  const rendered = renderUseDailySchedule(repositories);
+  await waitFor(() => {
+    expect(rendered.result.current.tasks.isLoading).toBe(false);
+    expect(rendered.result.current.availability.isLoading).toBe(false);
+    expect(rendered.result.current.schedule.isLoading).toBe(false);
+  });
+  return rendered;
+}
+
+type Rendered = Awaited<ReturnType<typeof renderReady>>['result']['current'];
+
+/** The schedule on screen keeps the invariants (FR-DP-05); checked after every generation. */
+function expectInvariants({ schedule, tasks, availability }: Rendered) {
+  const shown: DailyScheduleRecord = {
+    date: availability.selectedDate,
+    generatedAt: '',
+    scheduledTasks: schedule.scheduledItems.map((item) => ({
+      taskId: item.task.id,
+      startTime: item.startTime,
+      endTime: item.endTime,
+    })),
+  };
+  expect(findScheduleViolations(shown, tasks.tasks, availability.windows)).toEqual([]);
+}
+
+/** Generates and checks the invariants of what was produced. */
+async function generateChecked(result: { current: Rendered }) {
+  let outcome: Awaited<ReturnType<Rendered['schedule']['generate']>> | undefined;
+  await act(async () => {
+    outcome = await result.current.schedule.generate();
+  });
+  expectInvariants(result.current);
+  return outcome;
+}
+
+/** `id start-end` for each scheduled item, to read the schedule at a glance. */
+function describeScheduled(schedule: ReturnType<typeof useDailySchedule>) {
+  return schedule.scheduledItems.map((item) => `${item.task.id} ${item.startTime}-${item.endTime}`);
+}
+
+function describeUnscheduled(schedule: ReturnType<typeof useDailySchedule>) {
+  return schedule.unscheduledItems.map((item) => `${item.task.id}: ${item.reason}`);
+}
+
+describe('useDailySchedule: before a schedule exists', () => {
+  it('has no schedule for a date that was never generated', async () => {
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 30)] }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+    });
+
+    expect(result.current.schedule.isReady).toBe(true);
+    expect(result.current.schedule.hasSchedule).toBe(false);
+    expect(result.current.schedule.scheduledItems).toEqual([]);
+    expect(result.current.schedule.unscheduledItems).toEqual([]);
+    expect(result.current.schedule.error).toBeNull();
+  });
+});
+
+describe('useDailySchedule: generating', () => {
+  it("places the tasks in the selected date's windows and stores the schedule", async () => {
+    const schedules = new InMemoryDailyScheduleRepository();
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({
+        tasks: [task('low', 30, { importance: 'LOW' }), task('high', 60, { importance: 'HIGH' })],
+      }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+      schedules,
+    });
+
+    const outcome = await generateChecked(result);
+
+    expect(outcome).toEqual({ status: 'generated' });
+    expect(result.current.schedule.hasSchedule).toBe(true);
+    expect(describeScheduled(result.current.schedule)).toEqual([
+      'high 09:00-10:00',
+      'low 10:00-10:30',
+    ]);
+    expect(result.current.schedule.scheduledItems[0].task.title).toBe('Task high');
+    expect(await schedules.getByDate('2026-12-03')).toEqual({
+      date: '2026-12-03',
+      generatedAt: fixedClock().toISOString(),
+      scheduledTasks: [
+        { taskId: 'high', startTime: '09:00', endTime: '10:00' },
+        { taskId: 'low', startTime: '10:00', endTime: '10:30' },
+      ],
+    });
+  });
+
+  it('lists the tasks that did not fit as unscheduled, with the reason', async () => {
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({
+        tasks: [task('fits', 60, { importance: 'HIGH' }), task('too-long', 180)],
+      }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+    });
+
+    await generateChecked(result);
+
+    expect(describeScheduled(result.current.schedule)).toEqual(['fits 09:00-10:00']);
+    expect(describeUnscheduled(result.current.schedule)).toEqual([
+      'too-long: EXCEEDS_REMAINING_CAPACITY',
+    ]);
+  });
+
+  it('gives the reason that the date has no windows', async () => {
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 30)] }),
+    });
+
+    await generateChecked(result);
+
+    expect(result.current.schedule.hasSchedule).toBe(true);
+    expect(result.current.schedule.scheduledItems).toEqual([]);
+    expect(describeUnscheduled(result.current.schedule)).toEqual(['a: NO_WINDOWS_AVAILABLE']);
+  });
+
+  it('is refused until tasks and windows are loaded', async () => {
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 30)], failReads: true }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+    });
+
+    const outcome = await generateChecked(result);
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(result.current.schedule.hasSchedule).toBe(false);
+  });
+});
+
+describe('useDailySchedule: regenerating', () => {
+  it("replaces the date's previous schedule completely", async () => {
+    const schedules = new InMemoryDailyScheduleRepository();
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('old', 60)] }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+      schedules,
+    });
+    await generateChecked(result);
+    expect(describeScheduled(result.current.schedule)).toEqual(['old 09:00-10:00']);
+
+    await act(async () => {
+      await result.current.tasks.createTask({
+        title: 'urgent',
+        description: '',
+        durationMinutes: '45',
+        deadline: '',
+        importance: 'HIGH',
+      });
+    });
+    await generateChecked(result);
+
+    expect(describeScheduled(result.current.schedule)).toEqual([
+      expect.stringMatching(/^[0-9a-f-]{36} 09:00-09:45$/),
+      'old 09:45-10:45',
+    ]);
+    const stored = await schedules.getByDate('2026-12-03');
+    expect(stored?.scheduledTasks).toHaveLength(2);
+  });
+
+  it('drops a completed task and gives its time to the next one', async () => {
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({
+        tasks: [
+          task('first', 60, { importance: 'HIGH' }),
+          task('second', 60, { importance: 'LOW' }),
+        ],
+      }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+    });
+    await generateChecked(result);
+    await act(async () => {
+      await result.current.tasks.completeTask('first');
+    });
+
+    await generateChecked(result);
+
+    expect(describeScheduled(result.current.schedule)).toEqual(['second 09:00-10:00']);
+  });
+});
+
+describe('useDailySchedule: completing from the schedule', () => {
+  it('keeps a completed task in the schedule, marked completed, until it is marked unfinished', async () => {
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({
+        tasks: [
+          task('first', 60, { importance: 'HIGH' }),
+          task('second', 30, { importance: 'LOW' }),
+        ],
+      }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+    });
+    await generateChecked(result);
+    const completedStates = () =>
+      result.current.schedule.scheduledItems.map((item) => item.task.isCompleted);
+    expect(completedStates()).toEqual([false, false]);
+
+    await act(async () => {
+      await result.current.tasks.completeTask('first');
+    });
+    expect(describeScheduled(result.current.schedule)).toEqual([
+      'first 09:00-10:00',
+      'second 10:00-10:30',
+    ]);
+    expect(completedStates()).toEqual([true, false]);
+    // A completed task in the schedule is neither unscheduled nor a candidate.
+    expect(result.current.schedule.unscheduledItems).toEqual([]);
+
+    await act(async () => {
+      await result.current.tasks.markTaskUnfinished('first');
+    });
+    expect(completedStates()).toEqual([false, false]);
+  });
+});
+
+describe('useDailySchedule: persistence', () => {
+  it('shows the stored schedule again after a reload', async () => {
+    const schedules = new InMemoryDailyScheduleRepository();
+    const repositories = {
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 60), task('big', 300)] }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+      schedules,
+    };
+    const first = await renderReady(repositories);
+    await generateChecked(first.result);
+    first.unmount();
+
+    const { result } = await renderReady(repositories);
+
+    expect(result.current.schedule.hasSchedule).toBe(true);
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-10:00']);
+    expect(describeUnscheduled(result.current.schedule)).toEqual([
+      'big: EXCEEDS_REMAINING_CAPACITY',
+    ]);
+  });
+
+  it('keeps the last saved schedule and reports an error when saving fails', async () => {
+    const schedules = new InMemoryDailyScheduleRepository();
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 60)] }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+      schedules,
+    });
+    await generateChecked(result);
+    const savedBefore = await schedules.getByDate('2026-12-03');
+    await act(async () => {
+      await result.current.tasks.createTask({
+        title: 'new',
+        description: '',
+        durationMinutes: '30',
+        deadline: '',
+        importance: 'HIGH',
+      });
+    });
+
+    schedules.failWrites = true;
+    const outcome = await generateChecked(result);
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(result.current.schedule.error?.message).toMatch(/could not be saved/);
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-10:00']);
+    expect(await schedules.getByDate('2026-12-03')).toEqual(savedBefore);
+
+    act(() => result.current.schedule.dismissError());
+    expect(result.current.schedule.error).toBeNull();
+  });
+
+  it('reports an error and refuses to generate when the stored schedule cannot be read', async () => {
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 60)] }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+      schedules: new InMemoryDailyScheduleRepository({ failReads: true }),
+    });
+
+    expect(result.current.schedule.isReady).toBe(false);
+    expect(result.current.schedule.error?.message).toMatch(/could not be loaded/);
+
+    let outcome: Awaited<ReturnType<typeof result.current.schedule.generate>> | undefined;
+    await act(async () => {
+      outcome = await result.current.schedule.generate();
+    });
+    expect(outcome).toEqual({ status: 'failed' });
+  });
+});
+
+describe('useDailySchedule: when the tasks could not be read', () => {
+  it('shows no scheduled tasks rather than a schedule that looks empty', async () => {
+    const stored: DailyScheduleRecord = {
+      date: '2026-12-03',
+      generatedAt: '2026-12-03T08:00:00.000Z',
+      scheduledTasks: [{ taskId: 'a', startTime: '09:00', endTime: '10:00' }],
+    };
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 60)], failReads: true }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+      schedules: new InMemoryDailyScheduleRepository({ schedules: [stored] }),
+    });
+
+    expect(result.current.tasks.isReady).toBe(false);
+    expect(result.current.schedule.hasSchedule).toBe(true);
+    expect(result.current.schedule.scheduledItems).toEqual([]);
+    expect(result.current.schedule.unscheduledItems).toEqual([]);
+  });
+});
+
+describe('useDailySchedule: the selected date', () => {
+  it("shows each date's own schedule", async () => {
+    const stored: DailyScheduleRecord = {
+      date: '2026-12-04',
+      generatedAt: '2026-12-03T08:00:00.000Z',
+      scheduledTasks: [{ taskId: 'a', startTime: '14:00', endTime: '15:00' }],
+    };
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 60)] }),
+      windows: new InMemoryAvailabilityWindowRepository({
+        windows: [morning, window('afternoon', '2026-12-04', '14:00', '17:00')],
+      }),
+      schedules: new InMemoryDailyScheduleRepository({ schedules: [stored] }),
+    });
+    expect(result.current.schedule.hasSchedule).toBe(false);
+
+    act(() => result.current.availability.selectDate('2026-12-04'));
+    await waitFor(() => expect(result.current.schedule.hasSchedule).toBe(true));
+
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 14:00-15:00']);
+
+    act(() => result.current.availability.selectDate('2026-12-03'));
+    await waitFor(() => expect(result.current.schedule.hasSchedule).toBe(false));
+  });
+});

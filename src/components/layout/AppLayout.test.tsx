@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AvailabilityProvider } from '@/application/context/AvailabilityProvider';
+import { DailyScheduleProvider } from '@/application/context/DailyScheduleProvider';
 import { TasksProvider } from '@/application/context/TasksProvider';
 import { InMemoryAvailabilityWindowRepository } from '@/repositories/memory/InMemoryAvailabilityWindowRepository';
+import { InMemoryDailyScheduleRepository } from '@/repositories/memory/InMemoryDailyScheduleRepository';
 import { InMemoryTaskRepository } from '@/repositories/memory/InMemoryTaskRepository';
 import { AppLayout } from './AppLayout';
 
@@ -17,7 +19,12 @@ function renderApp() {
         windowRepository={new InMemoryAvailabilityWindowRepository()}
         clock={fixedClock}
       >
-        <AppLayout />
+        <DailyScheduleProvider
+          scheduleRepository={new InMemoryDailyScheduleRepository()}
+          clock={fixedClock}
+        >
+          <AppLayout />
+        </DailyScheduleProvider>
       </AvailabilityProvider>
     </TasksProvider>,
   );

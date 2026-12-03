@@ -19,6 +19,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Edit and delete report the outcome (§2.12):** `updateTask(id, input: TaskInput)` validates raw form input like `createTask`; both resolve to `SaveTaskResult`, which replaces `CreateTaskResult`. `deleteTask(id)` resolves to `deleted` or `failed`. Like `createTask`, editing, deleting and completion are refused until `isReady`.
 - **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked by the Domain Core's `rankTasks` at the provider's clock.
 - **No `refreshTasks` (§2.14):** tasks are read once at start-up; nothing else writes to IndexedDB while the app is open.
+- **Daily schedule (§2.16):** `useDailySchedule()` joins the selected date's stored schedule with the tasks and windows: `hasSchedule`, `scheduledItems`, `unscheduledItems` (with reasons), `isReady`, `error`, `generate()` (resolves to `generated` or `failed`, refused until everything was read), and `dismissError()`. `DailyScheduleRepository` has `getByDate` (`undefined` when none) and `save`; `generateDailySchedule` returns `{ schedule, unscheduledTasks }`.
 - **Availability windows (§2.15):** `useAvailabilityWindows()` holds the Plan view's `selectedDate` (starting on the provider clock's today) and that date's `windows`. `addWindow(input: WindowInput)` validates raw `HH:mm` input and resolves to `saved`, `invalid`, or `failed`; `removeWindow(id)` resolves to `removed` or `failed`; both are refused until `isReady`. `AvailabilityWindowRepository` has no `saveBulk`.
 
 ---
@@ -110,10 +111,10 @@ export interface AvailabilityWindowRepository {
  * Repository Seam contract for Daily Schedule persistence.
  */
 export interface DailyScheduleRepository {
-  getByDate(date: string): Promise<DailyScheduleRecord | null>;
-  getFromDate(date: string): Promise<DailyScheduleRecord[]>; // Phase 3: reservation rule
+  getByDate(date: string): Promise<DailyScheduleRecord | undefined>; // Phase 3 (§2.16)
+  getFromDate(date: string): Promise<DailyScheduleRecord[]>; // Phase 3: reservation rule (later ticket)
   save(schedule: DailyScheduleRecord): Promise<void>;
-  delete(date: string): Promise<void>;
+  // delete removed in Phase 3 (§2.16): regenerating replaces a date's schedule
 }
 
 // Phase 3: the Seam also offers atomic operations that write a task deletion,
@@ -160,7 +161,6 @@ export interface ScheduledTaskAllocation {
   taskId: string;
   startTime: string; // "HH:mm"
   endTime: string;   // "HH:mm"
-  durationMinutes: number;
 }
 
 export interface UnscheduledTaskReport {
@@ -168,13 +168,9 @@ export interface UnscheduledTaskReport {
   reason: 'EXCEEDS_REMAINING_CAPACITY' | 'NO_WINDOWS_AVAILABLE';
 }
 
-export interface ScheduleResult {
-  date: string;
-  generatedAt: string;
-  scheduledTasks: ScheduledTaskAllocation[];
+export interface ScheduleResult { // Phase 3 (§2.16): the record to store, plus the unscheduled
+  schedule: DailyScheduleRecord;
   unscheduledTasks: UnscheduledTaskReport[];
-  totalAllocatedMinutes: number;
-  totalAvailableMinutes: number;
 }
 
 export function generateDailySchedule(
@@ -244,14 +240,15 @@ export interface UseAvailabilityWindowsResult {
 }
 
 // src/application/hooks/useDailySchedule.ts
-export interface UseDailyScheduleResult {
-  date: string;
-  schedule: DailyScheduleRecord | null;
+export interface UseDailyScheduleResult { // Phase 3 (§2.16): replaces the Phase 2 shape
+  hasSchedule: boolean;
+  scheduledItems: ScheduledItem[]; // chronological, each with its task
+  unscheduledItems: UnscheduledItem[]; // unfinished tasks missing from the schedule, with reasons
   isLoading: boolean;
-  isGenerating: boolean;
+  isReady: boolean;
   error: Error | null;
-  generateSchedule: () => Promise<void>;
-  clearSchedule: () => Promise<void>;
+  generate: () => Promise<GenerateScheduleResult>; // 'generated' | 'failed'
+  dismissError: () => void;
 }
 ```
 
