@@ -81,6 +81,39 @@ export function TaskForm({ disabled = false }: { disabled?: boolean }) {
           aria-describedby={errors.durationMinutes ? `${id}-duration-error` : undefined}
         />
       </Field>
+      <div className="flex flex-wrap gap-4">
+        <Field id={`${id}-deadline`} label="Deadline (optional)" error={errors.deadline}>
+          <Input
+            id={`${id}-deadline`}
+            type="date"
+            className="w-44"
+            value={input.deadline ?? ''}
+            onChange={(event) => update('deadline', event.target.value)}
+            aria-invalid={errors.deadline !== undefined}
+            aria-describedby={errors.deadline ? `${id}-deadline-error` : undefined}
+          />
+        </Field>
+        <Field id={`${id}-importance`} label="Importance" error={errors.importance}>
+          <select
+            id={`${id}-importance`}
+            className="h-9 w-36 rounded-md border border-input bg-transparent px-3 text-sm"
+            value={input.importance ?? ''}
+            onChange={(event) =>
+              setInput((current) => ({
+                ...current,
+                importance: event.target.value as TaskInput['importance'],
+              }))
+            }
+            aria-invalid={errors.importance !== undefined}
+            aria-describedby={errors.importance ? `${id}-importance-error` : undefined}
+          >
+            <option value="">None</option>
+            <option value="LOW">Low</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="HIGH">High</option>
+          </select>
+        </Field>
+      </div>
       <Button type="submit" disabled={disabled || isSaving}>
         <Plus aria-hidden="true" />
         {isSaving ? 'Saving…' : 'Add task'}

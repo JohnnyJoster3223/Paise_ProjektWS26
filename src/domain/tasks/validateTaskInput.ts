@@ -1,8 +1,14 @@
+import type { ImportanceLevel } from '../models/task';
+
 /** Raw task input as the user typed it into the task form. */
 export interface TaskInput {
   title: string;
   description: string;
   durationMinutes: string;
+  /** A calendar date, `YYYY-MM-DD`; empty or absent means no deadline. */
+  deadline?: string;
+  /** Empty or absent is the "None" choice. */
+  importance?: ImportanceLevel | '';
 }
 
 /** Task input that passed validation, normalised for storage. */
@@ -10,6 +16,9 @@ export interface ValidTaskInput {
   title: string;
   description?: string;
   durationMinutes: number;
+  /** ISO 8601 datetime: the end of the deadline date (23:59), local time. */
+  deadline?: string;
+  importance?: ImportanceLevel;
 }
 
 export type TaskInputErrors = Partial<Record<keyof TaskInput, string>>;
@@ -53,14 +62,55 @@ export function validateTaskInput(input: TaskInput): TaskInputValidation {
     errors.durationMinutes = duration.message;
   }
 
-  if (!duration.ok || Object.keys(errors).length > 0) {
+  const deadline = parseDeadline(input.deadline ?? '');
+  if (!deadline.ok) {
+    errors.deadline = deadline.message;
+  }
+
+  const importance = input.importance ?? '';
+  if (importance !== '' && !IMPORTANCE_LEVELS.includes(importance)) {
+    errors.importance = 'Choose None, Low, Medium, or High.';
+  }
+
+  if (!duration.ok || !deadline.ok || Object.keys(errors).length > 0) {
     return { ok: false, errors };
   }
   const value: ValidTaskInput = { title, durationMinutes: duration.minutes };
   if (description !== '') {
     value.description = description;
   }
+  if (deadline.iso !== undefined) {
+    value.deadline = deadline.iso;
+  }
+  if (importance !== '') {
+    value.importance = importance;
+  }
   return { ok: true, value };
+}
+
+const IMPORTANCE_LEVELS: readonly string[] = ['LOW', 'MEDIUM', 'HIGH'] satisfies ImportanceLevel[];
+
+type DeadlineParse = { ok: true; iso?: string } | { ok: false; message: string };
+
+/**
+ * Parses a `YYYY-MM-DD` date into the instant the task falls due: 23:59 on
+ * that day in local time (docs/implementation.md §2.2). Past dates are valid.
+ */
+function parseDeadline(raw: string): DeadlineParse {
+  const text = raw.trim();
+  if (text === '') {
+    return { ok: true };
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (match) {
+    const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+    const due = new Date(year, month - 1, day, 23, 59);
+    // Rolled-over dates (2026-02-30) come out as another day.
+    if (due.getFullYear() === year && due.getMonth() === month - 1 && due.getDate() === day) {
+      return { ok: true, iso: due.toISOString() };
+    }
+  }
+  return { ok: false, message: 'Enter the deadline as a valid date.' };
 }
 
 type DurationParse = { ok: true; minutes: number } | { ok: false; message: string };
