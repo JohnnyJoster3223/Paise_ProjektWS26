@@ -13,5 +13,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Tests live in src/ only; worktree copies under .claude/ must not run.
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 });

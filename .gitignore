@@ -1,5 +1,7 @@
 # Junction to .agents/skills (create locally: cmd /c mklink /J .claude\skills .agents\skills)
 .claude/skills
+# Worktrees created by Claude Code sessions
+.claude/worktrees/
 
 
 node_modules/

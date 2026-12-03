@@ -53,7 +53,7 @@ const storageRestrictions = (subject, extraPatterns) => ({
 });
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage']),
+  globalIgnores(['dist', 'coverage', '.claude']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
