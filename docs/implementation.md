@@ -107,6 +107,12 @@ The baseline does not specify these interactions:
 - **Change:** removed. The provider reads the tasks once at start-up and afterwards changes its state only after storage confirms a write it made itself.
 - **Why:** no MVP flow needs it: nothing else writes to IndexedDB while the app is open, so the provider's state cannot drift from storage. Recovering from a failed start-up load means reloading the page.
 
+### 2.15 `useAvailabilityWindows` holds the selected date and reports outcomes
+
+- **Baseline:** ADR-0004 names `useAvailabilityWindows` and `AvailabilityContext` but specifies no interface. `AvailabilityWindowRepository` has `getByDate`, `save`, `saveBulk`, and `delete`.
+- **Change:** the provider holds the Plan view's `selectedDate` (`YYYY-MM-DD`). It starts on today, computed once at mount from the provider's clock with the Domain Core's `toCalendarDate` (§2.7), so the date picker itself never reads the time. `selectDate(date)` loads that date's windows and ignores text that is not a calendar date (a cleared picker). `windows` lists the selected date's windows, earliest start first. `addWindow(input: WindowInput)` takes the raw `HH:mm` texts, validates them with the Domain Core's `validateWindowInput` (both times valid, end later than start, FR-DP-01), and resolves to `saved`, `invalid` (one message per field), or `failed`. `removeWindow(id)` resolves to `removed` or `failed`. As in `useTasks`, both are refused until `isReady` (the selected date's windows were read), `error` holds a user-facing message, and `dismissError()` clears it. Overlapping and touching windows are accepted; they are merged at scheduling time. `AvailabilityWindowRepository` drops `saveBulk`: nothing saves several windows at once.
+- **Why:** the same reasons as §2.10 and §2.12: validation belongs in the Domain Core, the form needs field messages, and the view needs to know when storage answered. The selected date lives in the provider because the windows it loads depend on it. If the plan was left open past midnight, "today" stays the previous date until reload, like the task ranking (§2.13).
+
 ## 3. Technical Decisions
 
 - **Project layout:** Vite `react-ts` project at the repository root, so source paths match the architecture's tiers.
@@ -135,6 +141,7 @@ The baseline does not specify these interactions:
 - **Tier boundaries in lint:** per-folder `no-restricted-imports` blocks in `eslint.config.js`. The Domain Core (`src/domain/`) may import only from itself (relative paths or `@/domain/...`). The Presentation tier (`src/components/`) may not import `dexie` or anything under `src/repositories/`. The Application tier (`src/application/`) may import the repository contracts and `PersistenceError`, but not `dexie`, the Dexie adapters, or the in-memory repositories. Tests in both tiers may use the in-memory repositories; only `src/main.tsx` wires in the Dexie adapters. shadcn helpers live in `src/components/lib/` so `src/` holds only the four tiers.
 - **Domain Core tests:** a separate lint block for `src/domain/**/*.test.ts` applies the same boundary but also allows `vitest`; production Domain Core files still may not import it.
 - **Single clock module:** `src/application/clock.ts` exports `systemClock`; `no-restricted-syntax` rejects `Date.now()`, `Date()` and argument-less `new Date()` everywhere else in `src/` (§2.7).
+- **Time input:** availability windows are typed as 24-hour `HH:mm` text, not with a native time picker, which shows AM/PM in some locales. The Domain Core trims the text and accepts `00:00`–`23:59`; a window ends on the day it starts.
 - **Duration input:** required positive whole minutes, pre-filled with 30 so a title is all a user must type (FR-TM-01, FR-TM-05).
 - **Input limits:** title trimmed and 1–200 characters, description at most 2000 characters, duration 1–1440 minutes (a longer task could never fit a day).
 - **UI language and formats:** English UI, 24-hour `HH:mm` times, dates in the browser's locale format.

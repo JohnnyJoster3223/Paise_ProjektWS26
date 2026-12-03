@@ -19,6 +19,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Edit and delete report the outcome (§2.12):** `updateTask(id, input: TaskInput)` validates raw form input like `createTask`; both resolve to `SaveTaskResult`, which replaces `CreateTaskResult`. `deleteTask(id)` resolves to `deleted` or `failed`. Like `createTask`, editing, deleting and completion are refused until `isReady`.
 - **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked by the Domain Core's `rankTasks` at the provider's clock.
 - **No `refreshTasks` (§2.14):** tasks are read once at start-up; nothing else writes to IndexedDB while the app is open.
+- **Availability windows (§2.15):** `useAvailabilityWindows()` holds the Plan view's `selectedDate` (starting on the provider clock's today) and that date's `windows`. `addWindow(input: WindowInput)` validates raw `HH:mm` input and resolves to `saved`, `invalid`, or `failed`; `removeWindow(id)` resolves to `removed` or `failed`; both are refused until `isReady`. `AvailabilityWindowRepository` has no `saveBulk`.
 
 ---
 
@@ -101,7 +102,7 @@ export interface TaskRepository {
 export interface AvailabilityWindowRepository {
   getByDate(date: string): Promise<AvailabilityWindowRecord[]>;
   save(window: AvailabilityWindowRecord): Promise<void>;
-  saveBulk(windows: AvailabilityWindowRecord[]): Promise<void>;
+  // saveBulk removed in Phase 3 (§2.15)
   delete(id: string): Promise<void>;
 }
 
@@ -218,6 +219,28 @@ export interface UseTasksResult {
   markTaskUnfinished: (id: string) => Promise<CompleteTaskResult>; // Phase 3 (§2.11)
   dismissError: () => void; // Phase 3 (§2.10)
   // refreshTasks removed in Phase 3 (§2.14)
+}
+
+// src/application/hooks/useAvailabilityWindows.ts (Phase 3, §2.15)
+export type AddWindowResult =
+  | { status: 'saved'; window: AvailabilityWindowRecord }
+  | { status: 'invalid'; errors: WindowInputErrors }
+  | { status: 'failed' };
+
+export type RemoveWindowResult =
+  | { status: 'removed' }
+  | { status: 'failed' };
+
+export interface UseAvailabilityWindowsResult {
+  selectedDate: string; // "YYYY-MM-DD", starts on the provider clock's today
+  selectDate: (date: string) => void; // ignores text that is not a calendar date
+  windows: AvailabilityWindowRecord[]; // the selected date's, earliest start first
+  isLoading: boolean;
+  isReady: boolean; // the selected date's windows were read
+  error: Error | null; // message is user-facing
+  addWindow: (input: WindowInput) => Promise<AddWindowResult>;
+  removeWindow: (id: string) => Promise<RemoveWindowResult>;
+  dismissError: () => void;
 }
 
 // src/application/hooks/useDailySchedule.ts

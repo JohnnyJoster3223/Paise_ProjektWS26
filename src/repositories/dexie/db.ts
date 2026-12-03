@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
 import type { TaskRecord } from '@/domain/models/task';
 
 export const DATABASE_NAME = 'SmartTaskManagerDB';
@@ -9,6 +10,7 @@ export const DATABASE_NAME = 'SmartTaskManagerDB';
  */
 export class SmartTaskManagerDb extends Dexie {
   tasks!: EntityTable<TaskRecord, 'id'>;
+  availabilityWindows!: EntityTable<AvailabilityWindowRecord, 'id'>;
 
   constructor(name: string = DATABASE_NAME) {
     super(name);
