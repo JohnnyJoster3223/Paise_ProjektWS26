@@ -18,6 +18,4 @@ Run typechecking regularly, single test files regularly, and `npm run check` onc
 
 If the ticket changes what the UI shows, start the `dev` preview from `.claude/launch.json`, walk the changed flow in the browser, and take a screenshot. The steps you walked become the PR's "How to verify".
 
-Once done, call the Skill tool with "code-review" to review the work.
-
-Commit your work to the ticket branch.
+Once done, commit your work to the ticket branch, then call the Skill tool with "code-review" against `phase-3/mvp`: it reviews committed work only. Fix the findings you agree with and commit again.
