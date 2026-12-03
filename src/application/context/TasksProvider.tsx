@@ -3,11 +3,13 @@ import type { TaskRecord } from '@/domain/models/task';
 import { rankTasks } from '@/domain/priority/calculatePriority';
 import { editTask } from '@/domain/tasks/editTask';
 import { newTask } from '@/domain/tasks/newTask';
+import { setTaskCompletion } from '@/domain/tasks/setTaskCompletion';
 import { validateTaskInput, type TaskInput } from '@/domain/tasks/validateTaskInput';
 import type { TaskRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
 import {
   TasksContext,
+  type CompletionResult,
   type DeleteTaskResult,
   type SaveTaskResult,
   type UseTasksResult,
@@ -127,6 +129,29 @@ export function TasksProvider({
     [taskRepository, isReady],
   );
 
+  const saveCompletion = useCallback(
+    async (id: string, isCompleted: boolean): Promise<CompletionResult> => {
+      const current = tasks.find((task) => task.id === id);
+      if (!isReady || current === undefined) {
+        return { status: 'failed' };
+      }
+      const task = setTaskCompletion(current, isCompleted, clock());
+      try {
+        await taskRepository.save(task);
+      } catch {
+        setError(new Error(SAVE_FAILED_MESSAGE));
+        return { status: 'failed' };
+      }
+      setTasks((latest) => latest.map((existing) => (existing.id === id ? task : existing)));
+      setError(null);
+      return { status: 'saved', task };
+    },
+    [taskRepository, clock, isReady, tasks],
+  );
+
+  const completeTask = useCallback((id: string) => saveCompletion(id, true), [saveCompletion]);
+  const uncompleteTask = useCallback((id: string) => saveCompletion(id, false), [saveCompletion]);
+
   const dismissError = useCallback(() => setError(null), []);
 
   // Ranked at the provider's clock whenever the tasks change, so a deadline
@@ -143,6 +168,8 @@ export function TasksProvider({
       createTask,
       updateTask,
       deleteTask,
+      completeTask,
+      uncompleteTask,
       dismissError,
     }),
     [
@@ -154,6 +181,8 @@ export function TasksProvider({
       createTask,
       updateTask,
       deleteTask,
+      completeTask,
+      uncompleteTask,
       dismissError,
     ],
   );

@@ -12,6 +12,9 @@ export type SaveTaskResult =
 /** Outcome of a delete attempt. */
 export type DeleteTaskResult = { status: 'deleted' } | { status: 'failed' };
 
+/** Outcome of marking a task completed or unfinished again. */
+export type CompletionResult = { status: 'saved'; task: TaskRecord } | { status: 'failed' };
+
 export interface UseTasksResult {
   /** The tasks as last confirmed by storage, oldest first. */
   tasks: TaskRecord[];
@@ -29,6 +32,10 @@ export interface UseTasksResult {
   updateTask: (id: string, input: TaskInput) => Promise<SaveTaskResult>;
   /** Deletes a task; state changes only after storage confirms. */
   deleteTask: (id: string) => Promise<DeleteTaskResult>;
+  /** Marks an unfinished task completed; state changes only after storage confirms. */
+  completeTask: (id: string) => Promise<CompletionResult>;
+  /** Marks a completed task unfinished again (undo); state changes only after storage confirms. */
+  uncompleteTask: (id: string) => Promise<CompletionResult>;
   dismissError: () => void;
 }
 

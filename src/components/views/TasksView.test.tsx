@@ -183,3 +183,55 @@ describe('TasksView: deleting a task', () => {
     expect(taskItems()[0].textContent).toContain('Relax');
   });
 });
+
+function completedItems() {
+  return within(screen.getByRole('list', { name: 'Completed tasks' })).getAllByRole('listitem');
+}
+
+describe('TasksView: completing a task', () => {
+  it('moves a completed task out of the ranked list into the completed section with its details', async () => {
+    const other: TaskRecord = { ...stored, id: 'task-2', title: 'Study', description: undefined };
+    const repository = new InMemoryTaskRepository({ tasks: [stored, other] });
+    renderTasksView(repository);
+    expect((await screen.findAllByText('Unfinished')).length).toBe(2);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Relax completed' }));
+
+    await waitFor(() => expect(taskItems()).toHaveLength(1));
+    expect(taskItems()[0].textContent).toContain('Study');
+    const [done] = completedItems();
+    expect(done.textContent).toContain('Completed');
+    expect(done.textContent).toContain('Relax');
+    expect(done.textContent).toContain('On the sofa');
+    expect(done.textContent).toContain('45 min');
+    expect((await repository.getAll()).find((task) => task.id === 'task-1')?.isCompleted).toBe(
+      true,
+    );
+  });
+});
+
+describe('TasksView: marking a completed task unfinished again', () => {
+  it('returns the task to the ranked list', async () => {
+    renderTasksView(new InMemoryTaskRepository({ tasks: [{ ...stored, isCompleted: true }] }));
+    expect(await screen.findByText(/No unfinished tasks/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Relax unfinished' }));
+
+    await waitFor(() => expect(taskItems()).toHaveLength(1));
+    expect(taskItems()[0].textContent).toContain('Unfinished');
+    expect(screen.queryByRole('list', { name: 'Completed tasks' })).toBeNull();
+  });
+
+  it('shows an error and keeps the task completed when saving fails', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [{ ...stored, isCompleted: true }] });
+    renderTasksView(repository);
+    const undo = await screen.findByRole('button', { name: 'Mark Relax unfinished' });
+    repository.failWrites = true;
+
+    fireEvent.click(undo);
+
+    expect(await screen.findByText(/could not be saved/)).toBeTruthy();
+    expect(completedItems()[0].textContent).toContain('Completed');
+    expect(screen.queryByRole('list', { name: 'Your tasks' })).toBeNull();
+  });
+});

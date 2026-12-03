@@ -1,7 +1,12 @@
 import { useContext } from 'react';
 import { TasksContext, type UseTasksResult } from '../context/TasksContext';
 
-export type { DeleteTaskResult, SaveTaskResult, UseTasksResult } from '../context/TasksContext';
+export type {
+  CompletionResult,
+  DeleteTaskResult,
+  SaveTaskResult,
+  UseTasksResult,
+} from '../context/TasksContext';
 
 /** The tasks state and its actions. Must be used inside a `TasksProvider`. */
 export function useTasks(): UseTasksResult {

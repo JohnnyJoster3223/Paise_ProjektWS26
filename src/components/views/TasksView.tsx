@@ -1,16 +1,17 @@
 import {
-  CalendarClock,
   Circle,
   CircleAlert,
-  Clock,
+  CircleCheck,
   LoaderCircle,
   Pencil,
   Plus,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { useState } from 'react';
 import { useTasks } from '@/application/hooks/useTasks';
+import { TaskDetails } from '@/components/tasks/TaskDetails';
 import { TaskForm } from '@/components/tasks/TaskForm';
 import { taskToInput } from '@/domain/tasks/editTask';
 import { emptyTaskInput } from '@/domain/tasks/validateTaskInput';
@@ -19,10 +20,9 @@ import { Button } from '@/components/ui/button';
 
 type PendingAction = { action: 'edit' | 'delete'; id: string };
 
-const IMPORTANCE_LABELS = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High' } as const;
-
 export function TasksView() {
   const {
+    tasks,
     rankedTasks,
     isLoading,
     isReady,
@@ -31,12 +31,17 @@ export function TasksView() {
     createTask,
     updateTask,
     deleteTask,
+    completeTask,
+    uncompleteTask,
   } = useTasks();
   // At most one task is edited or awaiting delete confirmation at a time.
   const [pending, setPending] = useState<PendingAction | null>(null);
   const editingId = pending?.action === 'edit' ? pending.id : null;
   const deletingId = pending?.action === 'delete' ? pending.id : null;
   const [isDeleting, setIsDeleting] = useState(false);
+  // The task whose completion is being saved; its toggle is disabled meanwhile.
+  const [savingCompletionId, setSavingCompletionId] = useState<string | null>(null);
+  const completedTasks = tasks.filter((task) => task.isCompleted);
 
   async function confirmDelete(id: string) {
     setIsDeleting(true);
@@ -45,6 +50,12 @@ export function TasksView() {
     if (result.status === 'deleted') {
       setPending(null);
     }
+  }
+
+  async function changeCompletion(id: string, save: (id: string) => Promise<unknown>) {
+    setSavingCompletionId(id);
+    await save(id);
+    setSavingCompletionId(null);
   }
 
   return (
@@ -91,7 +102,11 @@ export function TasksView() {
             Your tasks are not shown because they could not be loaded.
           </p>
         ) : rankedTasks.length === 0 ? (
-          <p className="text-muted-foreground">No tasks yet. Add your first one above.</p>
+          <p className="text-muted-foreground">
+            {completedTasks.length === 0
+              ? 'No tasks yet. Add your first one above.'
+              : 'No unfinished tasks. Add a new one above.'}
+          </p>
         ) : (
           <ul aria-labelledby="task-list-heading" className="divide-y rounded-lg border">
             {rankedTasks.map(({ task, priority }) =>
@@ -109,35 +124,17 @@ export function TasksView() {
                 </li>
               ) : (
                 <li key={task.id} className="flex flex-wrap items-start gap-3 p-3">
-                  <Circle
-                    aria-hidden="true"
-                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                  />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="font-medium break-words">{task.title}</p>
-                    {task.description && (
-                      <p className="text-sm whitespace-pre-line break-words text-muted-foreground">
-                        {task.description}
-                      </p>
-                    )}
-                    {(task.deadline || task.importance) && (
-                      <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
-                        {task.deadline && (
-                          <span className="flex items-center gap-1">
-                            <CalendarClock aria-hidden="true" className="size-3.5" />
-                            Deadline {new Date(task.deadline).toLocaleDateString()}
-                          </span>
-                        )}
-                        {task.importance && (
-                          <span>{IMPORTANCE_LABELS[task.importance]} importance</span>
-                        )}
-                      </p>
-                    )}
-                  </div>
-                  <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
-                    <Clock aria-hidden="true" className="size-3.5" />
-                    {task.durationMinutes} min
-                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Mark ${task.title} completed`}
+                    title="Mark completed"
+                    disabled={savingCompletionId === task.id}
+                    onClick={() => changeCompletion(task.id, completeTask)}
+                  >
+                    <Circle aria-hidden="true" />
+                  </Button>
+                  <TaskDetails task={task} />
                   <span
                     className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-medium tabular-nums"
                     title="Priority score"
@@ -167,7 +164,7 @@ export function TasksView() {
                     <div
                       role="group"
                       aria-label="Confirm delete"
-                      className="flex w-full flex-wrap items-center gap-2 pl-7 text-sm"
+                      className="flex w-full flex-wrap items-center gap-2 pl-11 text-sm"
                     >
                       <span>Delete this task?</span>
                       <Button
@@ -194,6 +191,35 @@ export function TasksView() {
           </ul>
         )}
       </section>
+
+      {isReady && completedTasks.length > 0 && (
+        <section aria-labelledby="completed-list-heading" className="space-y-2">
+          <h2 id="completed-list-heading" className="text-lg font-medium">
+            Completed tasks
+          </h2>
+          <ul aria-labelledby="completed-list-heading" className="divide-y rounded-lg border">
+            {completedTasks.map((task) => (
+              <li key={task.id} className="flex flex-wrap items-start gap-3 p-3">
+                <CircleCheck
+                  aria-hidden="true"
+                  className="m-1.5 size-4 shrink-0 text-muted-foreground"
+                />
+                <TaskDetails task={task} />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Mark ${task.title} unfinished`}
+                  disabled={savingCompletionId === task.id}
+                  onClick={() => changeCompletion(task.id, uncompleteTask)}
+                >
+                  <Undo2 aria-hidden="true" />
+                  Mark unfinished
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }
