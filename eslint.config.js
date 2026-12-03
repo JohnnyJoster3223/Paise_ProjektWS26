@@ -15,6 +15,43 @@ const otherTiers = '(^|/)(application|components|repositories)(/|$)';
 const CLOCK_MODULE = 'src/application/clock.ts';
 const systemTimeMessage = `Read the time through the injected clock (${CLOCK_MODULE}), never the system clock.`;
 
+// Domain Core boundary. `extraAllowed` is a regex alternative (e.g. '|vitest$')
+// for further permitted import paths.
+const DOMAIN_TESTS = 'src/domain/**/*.test.{ts,tsx}';
+const domainImportRestrictions = (extraAllowed) => ({
+  patterns: [
+    {
+      // Anything that is neither a relative path nor `@/domain/...`.
+      regex: `^(?![.]|@/domain(/|$)${extraAllowed})`,
+      message:
+        'The Domain Core imports nothing outside itself: no React, Dexie, or third-party package, and no other tier.',
+    },
+    {
+      regex: otherTiers,
+      message:
+        'The Domain Core must not import the Application, Presentation, or Persistence tier.',
+    },
+  ],
+});
+
+const TESTS = 'src/**/*.test.{ts,tsx}';
+
+// Storage boundary for the Presentation and Application tiers: only the
+// composition root (src/main.tsx) picks the Dexie adapters.
+const storageRestrictions = (subject, extraPatterns) => ({
+  patterns: [
+    {
+      regex: '^dexie(/|$)',
+      message: `${subject} never import Dexie; storage goes through the Repository Seam.`,
+    },
+    {
+      regex: '(^|/)repositories/dexie(/|$)',
+      message: `${subject} never import the Dexie adapters; only src/main.tsx wires them in.`,
+    },
+    ...extraPatterns,
+  ],
+});
+
 export default defineConfig([
   globalIgnores(['dist', 'coverage']),
   {
@@ -68,48 +105,52 @@ export default defineConfig([
   {
     // Domain Core: pure TypeScript, imports only from within the Domain Core.
     files: ['src/domain/**/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              // Anything that is neither a relative path nor `@/domain/...`.
-              regex: '^(?![.]|@/domain(/|$))',
-              message:
-                'The Domain Core imports nothing outside itself: no React, Dexie, or third-party package, and no other tier.',
-            },
-            {
-              regex: otherTiers,
-              message:
-                'The Domain Core must not import the Application, Presentation, or Persistence tier.',
-            },
-          ],
-        },
-      ],
-    },
+    ignores: [DOMAIN_TESTS],
+    rules: { 'no-restricted-imports': ['error', domainImportRestrictions('')] },
+  },
+  {
+    // Domain Core tests: the same boundary, plus the test runner.
+    files: [DOMAIN_TESTS],
+    rules: { 'no-restricted-imports': ['error', domainImportRestrictions('|vitest$')] },
   },
   {
     // Presentation: talks to storage only through the Application tier.
     files: ['src/components/**/*.{ts,tsx}'],
+    ignores: [TESTS],
     rules: {
       'no-restricted-imports': [
         'error',
-        {
-          patterns: [
-            {
-              regex: '^dexie(/|$)',
-              message: 'The Presentation tier never imports Dexie; use the Application tier hooks.',
-            },
-            {
-              regex: '(^|/)repositories/dexie(/|$)',
-              message:
-                "The Presentation tier never imports the Persistence tier's adapters; use the Application tier hooks.",
-            },
-          ],
-        },
+        storageRestrictions('Presentation components', [
+          {
+            regex: '(^|/)repositories(/|$)',
+            message:
+              'The Presentation tier never imports the Persistence tier; use the Application tier hooks.',
+          },
+        ]),
       ],
     },
+  },
+  {
+    // Application: depends on the repository contracts, never on an implementation.
+    files: ['src/application/**/*.{ts,tsx}'],
+    ignores: [TESTS],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        storageRestrictions('Application modules', [
+          {
+            regex: '(^|/)repositories/memory(/|$)',
+            message:
+              'The in-memory repositories are for tests; the Application tier uses the contracts in repositories/interfaces.',
+          },
+        ]),
+      ],
+    },
+  },
+  {
+    // Presentation and Application tests may wire in the in-memory repositories.
+    files: ['src/components/**/*.test.{ts,tsx}', 'src/application/**/*.test.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', storageRestrictions('Tests', [])] },
   },
   {
     files: ['*.{js,ts}'],

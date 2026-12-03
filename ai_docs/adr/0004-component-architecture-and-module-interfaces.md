@@ -14,6 +14,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Repository Seam extensions (§2.3, §2.6):** schedules can be read from a date onward, and task/window changes that affect schedules are written atomically with them (ADR-0002, Decision 7).
 - **Versions:** React, Vite, and TypeScript are the latest stable releases, not "React 18".
 - **shadcn/ui helpers (§2.9):** shadcn's class-merging helpers live in `src/components/lib/`, not a top-level `src/lib/`.
+- **`createTask` validates raw input (§2.10):** `createTask(input: TaskInput)` takes the form's raw values, validates them in the Domain Core, and resolves to `saved` (with the task), `invalid` (with one message per field), or `failed` (storage rejected, `error` set). `error` carries a user-facing message; `dismissError()` clears it. `isReady` turns true once the start-up load succeeded; until then `createTask` is refused, so a failed load is never hidden behind a list of only new tasks (NFR-04).
 
 ---
 
@@ -178,11 +179,18 @@ export function generateDailySchedule(
 // receives its repositories and `clock: () => Date` (default: system clock).
 
 // src/application/hooks/useTasks.ts
+export type CreateTaskResult = // Phase 3 (§2.10)
+  | { status: 'saved'; task: TaskRecord }
+  | { status: 'invalid'; errors: TaskInputErrors }
+  | { status: 'failed' };
+
 export interface UseTasksResult {
   tasks: TaskRecord[];
   isLoading: boolean;
-  error: Error | null;
-  createTask: (data: Omit<TaskRecord, 'id' | 'createdAt' | 'updatedAt'>) => Promise<string>;
+  isReady: boolean; // Phase 3: start-up load succeeded
+  error: Error | null; // message is user-facing
+  createTask: (input: TaskInput) => Promise<CreateTaskResult>; // raw form values
+  dismissError: () => void;
   updateTask: (task: TaskRecord) => Promise<void>;
   toggleTaskCompletion: (id: string) => Promise<void>;
   deleteTask: (id: string) => Promise<void>;

@@ -13,6 +13,7 @@ Architecture: `ai_docs/adr/`. Phase 3 deviations: `docs/implementation.md` §2. 
 ## State and persistence
 
 - **Pessimistic updates.** Application state changes only after the repository call resolves. On rejection, state stays as it was and the error is exposed to the UI (NFR-04).
+- **Failed loads block writes.** Until a provider's start-up read succeeds, it refuses writes, and the UI makes no claim about the data (no "No tasks yet"). A list built on a failed read misrepresents what is saved (NFR-04).
 - **Atomic multi-record writes.** A change that touches a task or window and the daily schedules it affects goes through one repository operation in one transaction (ADR-0002, Decision 7), never several sequential saves.
 - **Validated input only.** Nothing reaches a repository without passing the Domain Core's validation. User-facing error messages say what to fix.
 

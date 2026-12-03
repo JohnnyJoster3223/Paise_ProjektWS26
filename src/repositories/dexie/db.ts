@@ -1,0 +1,21 @@
+import Dexie, { type EntityTable } from 'dexie';
+import type { TaskRecord } from '@/domain/models/task';
+
+export const DATABASE_NAME = 'SmartTaskManagerDB';
+
+/**
+ * The IndexedDB database (ADR-0002). Version 1 declares all three object
+ * stores up front so later tickets add typed tables without a schema bump.
+ */
+export class SmartTaskManagerDb extends Dexie {
+  tasks!: EntityTable<TaskRecord, 'id'>;
+
+  constructor(name: string = DATABASE_NAME) {
+    super(name);
+    this.version(1).stores({
+      tasks: 'id, isCompleted, importance, deadline, createdAt',
+      availabilityWindows: 'id, date',
+      dailySchedules: 'date',
+    });
+  }
+}

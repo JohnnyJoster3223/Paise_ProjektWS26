@@ -12,6 +12,8 @@ _TBD: short tour of the codebase as built, following the four tiers (Presentatio
 
 Decisions that change or sharpen the Phase 2 architecture. Each entry gives the baseline, the change, and why.
 
+Append new entries at the end: the ADRs cite these section numbers, so existing numbers never change.
+
 ### 2.1 Importance level is optional
 
 - **Baseline:** `TaskRecord.importance` is required (`'LOW' | 'MEDIUM' | 'HIGH'`).
@@ -75,6 +77,12 @@ The baseline does not specify these interactions:
 - **Change:** the helpers live in `src/components/lib/` (`components.json` aliases point there), so `src/` holds only the four tiers.
 - **Why:** the helpers (class merging) serve only UI components. A top-level `src/lib/` would be a fifth folder outside the tier-boundary lint rules.
 
+### 2.10 `createTask` takes raw form input and reports the outcome
+
+- **Baseline:** ADR-0004's `useTasks().createTask(data: Omit<TaskRecord, 'id' | 'createdAt' | 'updatedAt'>)` resolves to the new task's id; `error` is a generic `Error`.
+- **Change:** `createTask(input: TaskInput)` takes the form's raw values (title, description, and duration as typed), validates them with the Domain Core, and resolves to `{ status: 'saved', task }`, `{ status: 'invalid', errors }` (one message per field), or `{ status: 'failed' }` (storage rejected; `error` holds a user-facing message). `createTask` is refused while `isReady` is false (the start-up load has not succeeded), so a list of only new tasks never hides tasks that could not be read. The provider assigns the id (`crypto.randomUUID()`), `isCompleted: false`, and the timestamps from its clock.
+- **Why:** validation lives in the Domain Core and the Application layer must never persist invalid input, so the provider is the place that validates. Returning the outcome lets the form show field messages, reset after a save, and keep the user's input after a storage failure.
+
 ## 3. Technical Decisions
 
 - **Project layout:** Vite `react-ts` project at the repository root, so source paths match the architecture's tiers.
@@ -93,17 +101,24 @@ The baseline does not specify these interactions:
   | Language | TypeScript | 6.0.3 |
   | Test | Vitest / jsdom / Testing Library (React) | 5.1.2 / 31.0.1 / 16.3.3 |
   | Quality | ESLint / typescript-eslint / Prettier | 10.16.0 / 8.74.0 / 3.10.2 |
-  | Persistence | Dexie | added with the first persistence ticket (latest stable then) |
+  | Persistence | Dexie | 4.4.7 |
+  | Test | fake-indexeddb (dev only) | 6.2.8 |
 
   - **TypeScript 6, not 7:** TypeScript 7.0 (the native compiler) is the latest release, but typescript-eslint 8.74 supports only `<6.1`. TypeScript 6.0.3 is the newest version the lint tooling accepts. Upgrade once typescript-eslint supports 7.
   - **shadcn/ui runtime packages:** `shadcn init` installs `radix-ui` (accessible primitives), `cn` (class merging, published by shadcn as the replacement for `clsx` + `tailwind-merge`), `class-variance-authority` (component variants), and `tw-animate-css` (animation utilities). They are part of shadcn/ui, not extra libraries. The Geist web font that `init` also adds was removed: it is outside the Phase 2 stack, and the system font stack is used instead.
   - **jsdom and Testing Library (dev only):** let the app-shell smoke test render React and click the view switch.
-- **Tier boundaries in lint:** per-folder `no-restricted-imports` blocks in `eslint.config.js`. The Domain Core (`src/domain/`) may import only from itself (relative paths or `@/domain/...`). The Presentation tier (`src/components/`) may not import `dexie` or `src/repositories/dexie/`. shadcn helpers live in `src/components/lib/` so `src/` holds only the four tiers.
+  - **fake-indexeddb (dev only):** an in-process IndexedDB so the Dexie adapter tests run under Node without a browser.
+- **Tier boundaries in lint:** per-folder `no-restricted-imports` blocks in `eslint.config.js`. The Domain Core (`src/domain/`) may import only from itself (relative paths or `@/domain/...`). The Presentation tier (`src/components/`) may not import `dexie` or anything under `src/repositories/`. The Application tier (`src/application/`) may import the repository contracts and `PersistenceError`, but not `dexie`, the Dexie adapters, or the in-memory repositories. Tests in both tiers may use the in-memory repositories; only `src/main.tsx` wires in the Dexie adapters. shadcn helpers live in `src/components/lib/` so `src/` holds only the four tiers.
+- **Domain Core tests:** a separate lint block for `src/domain/**/*.test.ts` applies the same boundary but also allows `vitest`; production Domain Core files still may not import it.
 - **Single clock module:** `src/application/clock.ts` exports `systemClock`; `no-restricted-syntax` rejects `Date.now()`, `Date()` and argument-less `new Date()` everywhere else in `src/` (§2.7).
 - **Duration input:** required positive whole minutes, pre-filled with 30 so a title is all a user must type (FR-TM-01, FR-TM-05).
 - **Input limits:** title trimmed and 1–200 characters, description at most 2000 characters, duration 1–1440 minutes (a longer task could never fit a day).
 - **UI language and formats:** English UI, 24-hour `HH:mm` times, dates in the browser's locale format.
 - **Dependency policy:** runtime dependencies are limited to the Phase 2 stack (React, Dexie, Tailwind CSS, shadcn/ui components as needed, Lucide). Any other dependency needs a stated justification in its PR. No router, form, date, state, or UUID library (`crypto.randomUUID()` is built in).
+- **Database schema version 1:** declares all three object stores of ADR-0002 at once (`tasks`, `availabilityWindows`, `dailySchedules`), so later tickets add typed tables without a schema upgrade. Database name `SmartTaskManagerDB`; tests pass their own name.
+- **Persistence errors:** the Dexie adapters wrap every storage exception in a `PersistenceError` (original kept as `cause`). The tasks provider turns a failure into a user-facing `error` message shown in an inline alert above the task form; no toast library is added.
+- **Task order before ranking:** until priority ranking lands (MVP 03), `TaskRepository.getAll()` returns tasks oldest first and new tasks are appended.
+- **Composition root:** `src/main.tsx` is the only place that creates the Dexie database and passes the repositories to the providers. The in-memory repositories (`src/repositories/memory/`) exist for tests and can be switched to fail reads or writes.
 - **Configuration:** the app has no credentials. Any configuration (such as a deployment base path) comes from Vite environment variables, never from hard-coded values.
 
 ## 4. Testing Approach

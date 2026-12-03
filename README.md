@@ -84,4 +84,4 @@ The source tree follows the four tiers of the architecture (see `docs/implementa
 | `src/components/`   | Presentation | Views, layout, shadcn/ui primitives               |
 | `src/application/`  | Application  | State providers, hooks, the clock                 |
 | `src/domain/`       | Domain Core  | Pure scheduling and priority logic, no dependencies |
-| `src/repositories/` | Persistence  | Repository interfaces and Dexie adapters          |
+| `src/repositories/` | Persistence  | Repository interfaces, Dexie adapters, in-memory repositories for tests |

@@ -11,3 +11,7 @@ Default canonical roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready
 ### Domain docs
 
 Single-context (`GLOSSARY.md` + `ai_docs/adr/`). See `ai_docs/domain.md`.
+
+### Ticket workflow (Phase 3)
+
+Branch `mvp/<NN>-<slug>` off `phase-3/mvp`. Commit before `code-review`, then review against `phase-3/mvp`. PRs target `phase-3/mvp`, never `main`. See `ai_docs/phases/phase_3_implementation.md`.
