@@ -9,6 +9,11 @@ export function toCalendarDate(instant: Date): CalendarDate {
   return `${year}-${month}-${day}`;
 }
 
+/** True when the date is the local calendar date of `now`. */
+export function isToday(date: CalendarDate, now: Date): boolean {
+  return date === toCalendarDate(now);
+}
+
 /** True when the text is a `YYYY-MM-DD` date that exists in the calendar. */
 export function isCalendarDate(text: string): text is CalendarDate {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);

@@ -46,6 +46,10 @@ _Avoid_: Booked task, locked task, assigned task
 An unfinished task that is not reserved by a date other than the one being planned, and is therefore eligible when that date's daily schedule is generated.
 _Avoid_: Eligible task, open task
 
+**Next Task**:
+The earliest unfinished task in today's daily schedule, shown with its start time even when that time has passed. Other dates have no next task.
+_Avoid_: Current task, upcoming task
+
 **Unscheduled Task**:
 A schedule candidate for a given date that does not appear in that date's daily schedule, because it did not fit or no schedule has been generated yet. A task reserved by another date is not unscheduled.
 _Avoid_: Backlog item, pending task, overflow

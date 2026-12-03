@@ -1,5 +1,5 @@
 import type { AvailabilityWindowRecord } from '../models/availabilityWindow';
-import { toCalendarDate, type CalendarDate } from '../time/calendarDate';
+import { isToday, type CalendarDate } from '../time/calendarDate';
 import { toMinutes, toTimeString } from './timeOfDay';
 
 /** Today's schedule starts on a 5-minute mark (docs/implementation.md §2.4). */
@@ -25,7 +25,7 @@ export function clipWindowsToNow<W extends Pick<AvailabilityWindowRecord, 'start
   date: CalendarDate,
   now: Date,
 ): W[] {
-  if (toCalendarDate(now) !== date) return [...windows];
+  if (!isToday(date, now)) return [...windows];
   const earliest = earliestStartMinutes(now);
   return windows
     .filter((window) => toMinutes(window.endTime) > earliest)

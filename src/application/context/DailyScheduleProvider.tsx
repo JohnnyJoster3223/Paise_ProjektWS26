@@ -6,7 +6,7 @@ import {
   findUnscheduledTasks,
   generateDailySchedule,
 } from '@/domain/scheduling/generateDailySchedule';
-import { toCalendarDate, type CalendarDate } from '@/domain/time/calendarDate';
+import { isToday as isTodayAt, type CalendarDate } from '@/domain/time/calendarDate';
 import type { DailyScheduleRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
 import { useAvailabilityWindows } from '../hooks/useAvailabilityWindows';
@@ -162,7 +162,7 @@ export function DailyScheduleProvider({
     clock,
   ]);
 
-  const isToday = selectedDate === toCalendarDate(clock());
+  const isToday = isTodayAt(selectedDate, clock());
 
   const nextTask = useMemo<ScheduledItem | null>(() => {
     if (!tasksReady) return null;
