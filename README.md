@@ -26,3 +26,62 @@ The app is primarily designed for people who struggle with self-organization, ti
 - **Busy Individuals** – Balancing personal responsibilities, work, and everyday tasks.
 
 
+
+## Getting Started
+
+The app runs entirely in the browser and stores its data locally (IndexedDB). There is no backend and no account.
+
+### Prerequisites
+
+- **Node.js 26** (current LTS). The exact major is pinned in `.nvmrc`; with [nvm](https://github.com/nvm-sh/nvm) or [nvm-windows](https://github.com/coreybutler/nvm-windows) run `nvm install` / `nvm use` (nvm-windows: `nvm install 26` and `nvm use 26`).
+- **npm**, which ships with Node.js.
+- A current desktop browser (Chrome, Edge, Firefox, or Safari).
+
+### Installation
+
+```bash
+git clone https://github.com/JohnnyJoster3223/Paise_ProjektWS26.git
+cd Paise_ProjektWS26
+npm ci
+```
+
+### Configuration
+
+None needed. The app has no credentials or required settings. Any future setting is read from Vite environment variables (`VITE_*` in a `.env.local` file, which Git ignores) and documented here.
+
+### Start the app
+
+```bash
+npm run dev
+```
+
+Open the URL Vite prints (by default <http://localhost:5173>). The app opens on the **Plan** view; switch to **Tasks** with the button in the header.
+
+To check a production build locally: `npm run build`, then `npm run preview`.
+
+### Scripts
+
+| Command                | What it does                                          |
+| ---------------------- | ----------------------------------------------------- |
+| `npm run dev`          | Start the development server with hot reload          |
+| `npm test`             | Run the test suite once (Vitest)                      |
+| `npm run test:watch`   | Run the tests in watch mode                           |
+| `npm run typecheck`    | Type-check the project (TypeScript, strict)           |
+| `npm run lint`         | Lint, including the architecture tier boundaries      |
+| `npm run format`       | Format the code with Prettier                         |
+| `npm run format:check` | Check formatting without changing files               |
+| `npm run build`        | Type-check and build the production bundle to `dist/` |
+| `npm run preview`      | Serve the production build locally                    |
+
+CI (GitHub Actions) runs typecheck, lint, format check, tests, and build on every pull request into `phase-3/mvp` and `main`.
+
+### Project layout
+
+The source tree follows the four tiers of the architecture (see `docs/implementation.md`):
+
+| Folder              | Tier         | Contents                                          |
+| ------------------- | ------------ | ------------------------------------------------- |
+| `src/components/`   | Presentation | Views, layout, shadcn/ui primitives               |
+| `src/application/`  | Application  | State providers, hooks, the clock                 |
+| `src/domain/`       | Domain Core  | Pure scheduling and priority logic, no dependencies |
+| `src/repositories/` | Persistence  | Repository interfaces and Dexie adapters          |
