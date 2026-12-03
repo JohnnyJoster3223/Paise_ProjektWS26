@@ -15,6 +15,9 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Versions:** React, Vite, and TypeScript are the latest stable releases, not "React 18".
 - **shadcn/ui helpers (§2.9):** shadcn's class-merging helpers live in `src/components/lib/`, not a top-level `src/lib/`.
 - **`createTask` validates raw input (§2.10):** `createTask(input: TaskInput)` takes the form's raw values, validates them in the Domain Core, and resolves to `saved` (with the task), `invalid` (with one message per field), or `failed` (storage rejected, `error` set). `error` carries a user-facing message; `dismissError()` clears it. `isReady` turns true once the start-up load succeeded; until then `createTask` is refused, so a failed load is never hidden behind a list of only new tasks (NFR-04).
+- **Edit and delete report the outcome (§2.12):** `updateTask(id, input: TaskInput)` validates raw form input like `createTask`; both resolve to `SaveTaskResult`, which replaces `CreateTaskResult`. `deleteTask(id)` resolves to `deleted` or `failed`.
+- **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked at the provider's clock.
+- **No `refreshTasks` (§2.14):** tasks are read once at start-up; nothing else writes to IndexedDB while the app is open.
 
 ---
 
@@ -179,9 +182,13 @@ export function generateDailySchedule(
 // receives its repositories and `clock: () => Date` (default: system clock).
 
 // src/application/hooks/useTasks.ts
-export type CreateTaskResult = // Phase 3 (§2.10)
+export type SaveTaskResult = // Phase 3 (§2.10, §2.12): create and edit
   | { status: 'saved'; task: TaskRecord }
   | { status: 'invalid'; errors: TaskInputErrors }
+  | { status: 'failed' };
+
+export type DeleteTaskResult = // Phase 3 (§2.12)
+  | { status: 'deleted' }
   | { status: 'failed' };
 
 export type CompleteTaskResult = // Phase 3 (§2.11)
@@ -190,17 +197,18 @@ export type CompleteTaskResult = // Phase 3 (§2.11)
 
 export interface UseTasksResult {
   tasks: TaskRecord[];
+  rankedTasks: RankedTask[]; // Phase 3 (§2.13): unfinished, in priority order
   completedTasks: TaskRecord[]; // Phase 3 (§2.11)
   isLoading: boolean;
-  isReady: boolean; // Phase 3: start-up load succeeded
-  error: Error | null; // message is user-facing
-  createTask: (input: TaskInput) => Promise<CreateTaskResult>; // raw form values
-  dismissError: () => void;
-  updateTask: (task: TaskRecord) => Promise<void>;
+  isReady: boolean; // Phase 3 (§2.10): start-up load succeeded
+  error: Error | null; // Phase 3 (§2.10): message is user-facing
+  createTask: (input: TaskInput) => Promise<SaveTaskResult>; // Phase 3 (§2.10)
+  updateTask: (id: string, input: TaskInput) => Promise<SaveTaskResult>; // Phase 3 (§2.12)
+  deleteTask: (id: string) => Promise<DeleteTaskResult>; // Phase 3 (§2.12)
   completeTask: (id: string) => Promise<CompleteTaskResult>; // Phase 3 (§2.11)
   markTaskUnfinished: (id: string) => Promise<CompleteTaskResult>; // Phase 3 (§2.11)
-  deleteTask: (id: string) => Promise<void>;
-  refreshTasks: () => Promise<void>;
+  dismissError: () => void; // Phase 3 (§2.10)
+  // refreshTasks removed in Phase 3 (§2.14)
 }
 
 // src/application/hooks/useDailySchedule.ts

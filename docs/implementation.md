@@ -89,6 +89,24 @@ The baseline does not specify these interactions:
 - **Change:** `completeTask(id)` marks an unfinished task completed and `markTaskUnfinished(id)` marks a completed task unfinished again (§2.6). Both resolve to `{ status: 'saved', task }` or `{ status: 'failed' }` (storage rejected, or the start-up load has not succeeded; `error` holds a user-facing message). The Domain Core's `setTaskCompletion` builds the new record and stamps `updatedAt` from the provider's clock. Asking for the state a task already has changes nothing. `completedTasks` lists the completed tasks for the view's Completed section, next to the ranked unfinished tasks.
 - **Why:** the Tasks view shows the two actions as separate buttons in separate lists, so each call site states its intent; a toggle would flip a task back that a stale view still showed in its old state. Reporting the outcome lets the view keep the button disabled until storage answers, as with create, edit and delete.
 
+### 2.12 Edit and delete report the outcome; edit takes raw form input
+
+- **Baseline:** ADR-0004's `useTasks().updateTask(task: TaskRecord)` saves a complete record and `deleteTask(id)` resolves to `void`. §2.10 names `createTask`'s outcome type `CreateTaskResult`.
+- **Change:** `updateTask(id, input: TaskInput)` takes the form's raw values, validates them like `createTask` (§2.10), and the Domain Core's `editTask` builds the new record, stamping `updatedAt` from the provider's clock. `deleteTask(id)` resolves to `{ status: 'deleted' }` or `{ status: 'failed' }` (storage rejected, or the start-up load has not succeeded; `error` holds a user-facing message). Create and edit share one outcome type, `SaveTaskResult` (`saved`, `invalid`, `failed`), which replaces `CreateTaskResult`.
+- **Why:** the edit form sends the same raw values as the create form, so it needs the same validation and the same field messages; taking a finished record would let the Presentation tier skip validation and set fields the provider owns (`id`, `createdAt`, `isCompleted`). Reporting the delete outcome lets the view keep the confirm button disabled until storage answers and close the confirmation only after a confirmed delete.
+
+### 2.13 `useTasks` exposes the ranked unfinished tasks
+
+- **Baseline:** ADR-0004's `UseTasksResult` offers only `tasks`; its component diagram says `useTasks` sorts with the priority comparator, but no ranked list or scores cross the hook.
+- **Change:** `rankedTasks: RankedTask[]` lists the unfinished tasks in priority order, each with its `PriorityBreakdown`. The provider ranks with the Domain Core's `rankTasks` at its clock (§2.7) whenever the tasks change. `tasks` stays the stored list, oldest first.
+- **Why:** the Tasks view shows each task's score next to it (FR-DP-03). Ranking once in the provider keeps the clock and the comparator out of the Presentation tier.
+
+### 2.14 No `refreshTasks`
+
+- **Baseline:** ADR-0004's `UseTasksResult` has `refreshTasks()`, which re-reads the tasks from storage.
+- **Change:** removed. The provider reads the tasks once at start-up and afterwards changes its state only after storage confirms a write it made itself.
+- **Why:** no MVP flow needs it: nothing else writes to IndexedDB while the app is open, so the provider's state cannot drift from storage. Recovering from a failed start-up load means reloading the page.
+
 ## 3. Technical Decisions
 
 - **Project layout:** Vite `react-ts` project at the repository root, so source paths match the architecture's tiers.
