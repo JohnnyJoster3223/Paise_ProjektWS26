@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { TaskRecord } from '@/domain/models/task';
+import { rankTasks } from '@/domain/priority/calculatePriority';
 import { newTask } from '@/domain/tasks/newTask';
 import { validateTaskInput, type TaskInput } from '@/domain/tasks/validateTaskInput';
 import type { TaskRepository } from '@/repositories/interfaces';
@@ -78,9 +79,13 @@ export function TasksProvider({
 
   const dismissError = useCallback(() => setError(null), []);
 
+  // Ranked at the provider's clock whenever the tasks change, so a deadline
+  // that has come closer raises its task's rank when the app loads.
+  const rankedTasks = useMemo(() => rankTasks(tasks, clock()), [tasks, clock]);
+
   const state = useMemo<UseTasksResult>(
-    () => ({ tasks, isLoading, isReady, error, createTask, dismissError }),
-    [tasks, isLoading, isReady, error, createTask, dismissError],
+    () => ({ tasks, rankedTasks, isLoading, isReady, error, createTask, dismissError }),
+    [tasks, rankedTasks, isLoading, isReady, error, createTask, dismissError],
   );
 
   return <TasksContext value={state}>{children}</TasksContext>;

@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { RankedTask } from '@/domain/priority/calculatePriority';
 import type { TaskRecord } from '@/domain/models/task';
 import type { TaskInput, TaskInputErrors } from '@/domain/tasks/validateTaskInput';
 
@@ -11,6 +12,8 @@ export type CreateTaskResult =
 export interface UseTasksResult {
   /** The tasks as last confirmed by storage, oldest first. */
   tasks: TaskRecord[];
+  /** The unfinished tasks in priority order with their scores, ranked at the provider's clock. */
+  rankedTasks: RankedTask[];
   /** True while the tasks are read at start-up. */
   isLoading: boolean;
   /** True once the tasks were read successfully; creating tasks is refused until then. */

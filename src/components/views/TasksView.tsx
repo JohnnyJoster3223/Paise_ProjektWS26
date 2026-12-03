@@ -1,11 +1,13 @@
-import { Circle, CircleAlert, Clock, LoaderCircle, X } from 'lucide-react';
+import { CalendarClock, Circle, CircleAlert, Clock, LoaderCircle, X } from 'lucide-react';
 import { useTasks } from '@/application/hooks/useTasks';
 import { TaskForm } from '@/components/tasks/TaskForm';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 
+const IMPORTANCE_LABELS = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High' } as const;
+
 export function TasksView() {
-  const { tasks, isLoading, isReady, error, dismissError } = useTasks();
+  const { rankedTasks, isLoading, isReady, error, dismissError } = useTasks();
 
   return (
     <section className="space-y-6">
@@ -39,11 +41,11 @@ export function TasksView() {
           <p className="text-muted-foreground">
             Your tasks are not shown because they could not be loaded.
           </p>
-        ) : tasks.length === 0 ? (
+        ) : rankedTasks.length === 0 ? (
           <p className="text-muted-foreground">No tasks yet. Add your first one above.</p>
         ) : (
           <ul className="divide-y rounded-lg border">
-            {tasks.map((task) => (
+            {rankedTasks.map(({ task, priority }) => (
               <li key={task.id} className="flex items-start gap-3 p-3">
                 <Circle
                   aria-hidden="true"
@@ -56,10 +58,30 @@ export function TasksView() {
                       {task.description}
                     </p>
                   )}
+                  {(task.deadline || task.importance) && (
+                    <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+                      {task.deadline && (
+                        <span className="flex items-center gap-1">
+                          <CalendarClock aria-hidden="true" className="size-3.5" />
+                          Due {new Date(task.deadline).toLocaleDateString()}
+                        </span>
+                      )}
+                      {task.importance && (
+                        <span>{IMPORTANCE_LABELS[task.importance]} importance</span>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <span className="flex shrink-0 items-center gap-1 text-sm text-muted-foreground">
                   <Clock aria-hidden="true" className="size-3.5" />
                   {task.durationMinutes} min
+                </span>
+                <span
+                  className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-medium tabular-nums"
+                  title="Priority score"
+                >
+                  <span className="sr-only">Priority score </span>
+                  {priority.score}
                 </span>
               </li>
             ))}

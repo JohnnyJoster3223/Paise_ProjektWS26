@@ -112,3 +112,69 @@ describe('validateTaskInput: duration', () => {
     });
   });
 });
+
+describe('validateTaskInput: deadline', () => {
+  it('leaves the deadline out when none is entered', () => {
+    for (const input of [valid, { ...valid, deadline: '' }]) {
+      expect(validateTaskInput(input)).toEqual({
+        ok: true,
+        value: { title: 'Write report', durationMinutes: 30 },
+      });
+    }
+  });
+
+  it('stores a date as the end of that day in local time (23:59)', () => {
+    const result = validateTaskInput({ ...valid, deadline: '2026-12-24' });
+
+    if (!result.ok || result.value.deadline === undefined) throw new Error('expected a deadline');
+    const due = new Date(result.value.deadline);
+    expect([due.getFullYear(), due.getMonth(), due.getDate()]).toEqual([2026, 11, 24]);
+    expect([due.getHours(), due.getMinutes(), due.getSeconds()]).toEqual([23, 59, 0]);
+    expect(result.value.deadline).toBe(due.toISOString());
+  });
+
+  it('accepts a deadline in the past', () => {
+    const result = validateTaskInput({ ...valid, deadline: '2020-01-01' });
+
+    expect(result.ok).toBe(true);
+  });
+
+  it('accepts a leap day', () => {
+    expect(validateTaskInput({ ...valid, deadline: '2028-02-29' }).ok).toBe(true);
+  });
+
+  it.each(['tomorrow', '2026-13-01', '2026-02-30', '2027-02-29', '24.12.2026', '2026-1-5'])(
+    'rejects %j as not a date',
+    (deadline) => {
+      expect(validateTaskInput({ ...valid, deadline })).toEqual({
+        ok: false,
+        errors: { deadline: 'Enter the deadline as a valid date.' },
+      });
+    },
+  );
+});
+
+describe('validateTaskInput: importance', () => {
+  it.each(['LOW', 'MEDIUM', 'HIGH'] as const)('keeps %s', (importance) => {
+    expect(validateTaskInput({ ...valid, importance })).toMatchObject({
+      ok: true,
+      value: { importance },
+    });
+  });
+
+  it('stores no importance for "None" or when absent', () => {
+    for (const input of [valid, { ...valid, importance: '' as const }]) {
+      const result = validateTaskInput(input);
+      expect(result.ok && 'importance' in result.value).toBe(false);
+    }
+  });
+
+  it('rejects an unknown level', () => {
+    const result = validateTaskInput({ ...valid, importance: 'URGENT' as never });
+
+    expect(result).toEqual({
+      ok: false,
+      errors: { importance: 'Choose None, Low, Medium, or High.' },
+    });
+  });
+});

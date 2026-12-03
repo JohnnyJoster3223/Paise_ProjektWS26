@@ -137,6 +137,63 @@ describe('useTasks: creating a task', () => {
   });
 });
 
+describe('useTasks: priority ranking', () => {
+  const stored = (overrides: Partial<TaskRecord>): TaskRecord => ({
+    ...savedTask,
+    ...overrides,
+  });
+
+  it('lists unfinished tasks by priority, ranked at the clock', async () => {
+    const repository = new InMemoryTaskRepository({
+      tasks: [
+        stored({ id: 'plain', title: 'Plain' }),
+        stored({ id: 'overdue', title: 'Overdue', deadline: '2026-12-02T23:59:00.000Z' }),
+        stored({ id: 'done', title: 'Done', isCompleted: true }),
+      ],
+    });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(
+      result.current.rankedTasks.map((entry) => [entry.task.id, entry.priority.score]),
+    ).toEqual([
+      ['overdue', 85],
+      ['plain', 35],
+    ]);
+  });
+
+  it('saves a deadline and importance and ranks the new task', async () => {
+    const repository = new InMemoryTaskRepository();
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.createTask({
+        title: 'Late',
+        description: '',
+        durationMinutes: '30',
+        deadline: '2020-01-01',
+        importance: 'HIGH',
+      });
+      await result.current.createTask({
+        title: 'Easy',
+        description: '',
+        durationMinutes: '30',
+        deadline: '',
+        importance: '',
+      });
+    });
+
+    const [late, easy] = result.current.rankedTasks;
+    expect(late.task).toMatchObject({ title: 'Late', importance: 'HIGH' });
+    expect(late.priority.score).toBe(100);
+    expect(easy.task.title).toBe('Easy');
+    expect(easy.task).not.toHaveProperty('importance');
+    expect(easy.task).not.toHaveProperty('deadline');
+    expect((await repository.getAll()).map((task) => task.title)).toContain('Late');
+  });
+});
+
 describe('useTasks: storage failure (NFR-04)', () => {
   it('shows an error and keeps the last saved state when saving fails', async () => {
     const repository = new InMemoryTaskRepository({ tasks: [savedTask] });
