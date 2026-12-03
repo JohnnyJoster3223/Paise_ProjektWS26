@@ -63,7 +63,7 @@ export function TasksView() {
                       {task.deadline && (
                         <span className="flex items-center gap-1">
                           <CalendarClock aria-hidden="true" className="size-3.5" />
-                          Due {new Date(task.deadline).toLocaleDateString()}
+                          Deadline {new Date(task.deadline).toLocaleDateString()}
                         </span>
                       )}
                       {task.importance && (
