@@ -14,4 +14,13 @@ Single-context (`GLOSSARY.md` + `ai_docs/adr/`). See `ai_docs/domain.md`.
 
 ### Ticket workflow (Phase 3)
 
-Branch `mvp/<NN>-<slug>` off `phase-3/mvp`. Commit before `code-review`, then review against `phase-3/mvp`. PRs target `phase-3/mvp`, never `main`. See `ai_docs/phases/phase_3_implementation.md`.
+Commit before `code-review`, then review against `phase-3/mvp`. PRs target `phase-3/mvp`, never `main`. See `ai_docs/phases/phase_3_implementation.md`.
+
+## Code map
+
+A feature runs through four layers under `src/`. Open the layer you need rather than reading every file:
+
+- `domain/`: pure rules and models (validation, ranking, building and editing records), each beside its test.
+- `repositories/`: the storage contract in `interfaces.ts`, the Dexie implementation, and `memory/` for tests.
+- `application/`: providers in `context/` holding state and actions, exposed through hooks in `hooks/`.
+- `components/`: views in `views/`, feature components such as `tasks/`, shadcn primitives in `ui/`.
