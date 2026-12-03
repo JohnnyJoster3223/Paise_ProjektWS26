@@ -24,6 +24,6 @@ Architecture: `ai_docs/adr/`. Phase 3 deviations: `docs/implementation.md` §2. 
 
 ## Dependencies and documentation
 
-- **Justified dependencies.** A new runtime dependency is justified in its PR by the complexity it removes. Dev dependencies need a one-line reason.
+- **Justified dependencies.** A new runtime dependency is justified in its PR body by the complexity it removes. A new dev dependency gets a one-line reason in its PR body.
 - **Deviations recorded twice.** A change that departs from the architecture adds an entry to `docs/implementation.md` §2 (baseline, change, why) and amends the affected ADR in `ai_docs/adr/`.
 - **README stays runnable.** A change to setup, scripts, configuration, or required tooling updates the README in the same PR.
