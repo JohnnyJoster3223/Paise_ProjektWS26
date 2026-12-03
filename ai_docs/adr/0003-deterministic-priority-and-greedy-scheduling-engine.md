@@ -1,14 +1,18 @@
 # ADR-0003: Deterministic Priority Scoring and Greedy First-Fit Scheduling Engine
 
-> [!IMPORTANT]
-> **Deliverable Translation Notice**:
-> This document represents the internal, organic Architecture Decision Record drafted during Phase 2 wayfinding.
-> Prior to final project submission, this decision **must be translated into the official deliverable format** using `docs/adr-template.md` and saved to `docs/adr/0003-deterministic-priority-and-greedy-scheduling-engine.md`.
-
-- **Status:** Accepted (for MVP)
+- **Status:** Accepted (for MVP), amended in Phase 3
 - **Date:** 2026-11-20
 - **Decision Makers:** Development Team (`jakspt`)
 - **Ticket Reference:** [[#10] Design domain core and scheduling engine algorithms](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/issues/10)
+
+## Phase 3 Amendments
+
+Rationale for each amendment: `docs/implementation.md` §2. The algorithm below already reflects them.
+
+- **Importance optional (§2.1):** an absent importance scores as Medium (25), as before.
+- **Date-only deadline (§2.2):** urgency uses the end of the deadline date in local time.
+- **Reserved tasks (§2.3):** candidates exclude tasks reserved by another date's schedule (today or later); see Algorithm Step 1.
+- **Today starts now (§2.4):** when the target date is today, windows are clipped at `now`; see Algorithm Step 3.
 
 ---
 
@@ -79,7 +83,7 @@ Users assign a discrete `importance` rating (`LOW`, `MEDIUM`, `HIGH`) per FR-TM-
 - `LOW`: **10 points**
 
 #### B. Urgency Score Mapping ($0 \dots 60$)
-Urgency is derived from the time delta between the task's deadline and the reference time:
+Urgency is derived from the time delta between the task's deadline (the end of the deadline date, 23:59 local time) and the reference time:
 $$\Delta t = \text{deadlineMs} - \text{nowMs}$$
 
 The score is calculated via discrete piecewise thresholds:
@@ -121,16 +125,18 @@ To prevent date/timezone parsing bugs and floating-point errors:
 #### Input:
 - `tasks: TaskRecord[]` (all tasks in store)
 - `windows: AvailabilityWindowRecord[]` (windows defined for the target date)
+- the daily schedules of other dates from today onward (for the reservation rule; Phase 3)
 - `targetDate: string` ("YYYY-MM-DD")
 - `now: Date` (injected current time)
 
 #### Algorithm Steps:
-1. **Filter Candidate Tasks:**
-   $$\text{candidates} = \{ t \in \text{tasks} \mid \neg t.\text{isCompleted} \land t.\text{durationMinutes} > 0 \}$$
+1. **Filter Schedule Candidates:**
+   $$\text{candidates} = \{ t \in \text{tasks} \mid \neg t.\text{isCompleted} \land t.\text{durationMinutes} > 0 \land t \text{ not reserved} \}$$
+   A task is **reserved** when it appears in the daily schedule of a date other than `targetDate` that is today or later (today judged from `now` in local time). Past dates reserve nothing; the target date's own previous schedule is ignored because regeneration replaces it. (Phase 3 amendment.)
 2. **Sort Candidates:**
    Sort `candidates` using the 5-tier deterministic priority comparator.
 3. **Normalize Windows:**
-   Normalize and merge availability windows into `normalizedWindows`. Initialize an allocation cursor for each window at `window.startTimeMinutes`.
+   Normalize and merge availability windows into `normalizedWindows`. **If `targetDate` is today**, clip each window to start no earlier than `now` rounded up to the next 5 minutes, and drop windows that have already ended (Phase 3 amendment). Initialize an allocation cursor for each window at its (clipped) start.
 4. **Greedy First-Fit Placement:**
    For each task $T$ in sorted `candidates`:
    - Search `normalizedWindows` chronologically for the first window $W$ where:
@@ -201,6 +207,7 @@ export function compareTasksByPriority(
 ): number;
 
 // src/domain/scheduling/engine.ts
+// Phase 3: also receives the daily schedules of other dates from today onward (reservation rule).
 export function generateDailySchedule(
   tasks: TaskRecord[],
   windows: AvailabilityWindowRecord[],
@@ -221,4 +228,6 @@ Because all modules are pure functions accepting `now: Date`, testing achieves 1
    - Zero available windows $\to$ all tasks unscheduled (`NO_WINDOWS_AVAILABLE`).
    - Task duration exceeds remaining window gap $\to$ skips to next window or marked `EXCEEDS_REMAINING_CAPACITY`.
    - Completed tasks $\to$ ignored by scheduler.
+   - Reserved tasks (future, today, past, and the target date's own schedule) $\to$ excluded only when reserved by another date that is today or later.
+   - Target date is today $\to$ nothing placed before `now` rounded up to 5 minutes; ended windows unused.
    - Zero-duration tasks $\to$ excluded from scheduling.

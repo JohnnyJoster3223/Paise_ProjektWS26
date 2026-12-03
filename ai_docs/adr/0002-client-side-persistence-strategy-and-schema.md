@@ -1,14 +1,18 @@
 # ADR-0002: Client-Side Persistence Strategy and Schema (IndexedDB via Dexie.js)
 
-> [!IMPORTANT]
-> **Deliverable Translation Notice**:
-> This document represents the internal, organic Architecture Decision Record drafted during Phase 2 wayfinding.
-> Prior to final project submission, this decision **must be translated into the official deliverable format** using `docs/adr-template.md` and saved to `docs/adr/0002-client-side-persistence-strategy-and-schema.md`.
-
-- **Status:** Accepted (for MVP)
+- **Status:** Accepted (for MVP), amended in Phase 3
 - **Date:** 2026-11-20
 - **Decision Makers:** Development Team (`jakspt`)
 - **Ticket Reference:** [[#9] Select client-side persistence strategy and design schema (ADR-2)](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/issues/9)
+
+## Phase 3 Amendments
+
+Rationale for each amendment: `docs/implementation.md` §2. The schema and decisions below already reflect them.
+
+- **Importance optional (§2.1):** `TaskRecord.importance` may be absent ("None"); it is ranked as Medium.
+- **Date-only deadline (§2.2):** users enter a date; it is stored as the ISO datetime of the end of that day in local time.
+- **Unscheduled tasks respect reservations (§2.3):** see Detailed Decision 3.
+- **Atomic consistency operations (§2.6):** see Detailed Decision 7.
 
 ---
 
@@ -87,8 +91,8 @@ export interface TaskRecord {
   title: string;
   description?: string;
   durationMinutes: number; // Positive integer > 0 (FR-TM-05)
-  deadline?: string; // ISO 8601 string (e.g. "2026-11-25T18:00:00Z")
-  importance: 'LOW' | 'MEDIUM' | 'HIGH'; // FR-TM-04
+  deadline?: string; // ISO 8601 datetime: end of the entered date, local time (Phase 3)
+  importance?: 'LOW' | 'MEDIUM' | 'HIGH'; // FR-TM-04; absent = "None", ranked as Medium (Phase 3)
   isCompleted: boolean; // FR-DR-04
   createdAt: string; // ISO 8601 UTC
   updatedAt: string; // ISO 8601 UTC
@@ -149,7 +153,7 @@ export const db = new SmartTaskManagerDb();
 
 ### 3. Dynamic Derivation of Unscheduled Tasks
 - **Decision:** Unscheduled tasks are dynamically derived by the application layer/hooks, not stored as an explicit snapshot of IDs.
-- **Rationale:** An unscheduled task for Date *X* is any task where `isCompleted === false` and `id` is not present in `dailySchedules.get(date).scheduledTasks`. Deriving this dynamically ensures immediate referential consistency: when a task is edited, completed, or deleted, the unscheduled view updates automatically without requiring cascading updates across historical schedule records.
+- **Rationale:** An unscheduled task for Date *X* is a **schedule candidate** for *X* (unfinished, and not **reserved** by the daily schedule of another date that is today or later) whose `id` is not present in `dailySchedules.get(X).scheduledTasks`. Schedules of past dates reserve nothing (Phase 3 amendment; terms in `GLOSSARY.md`). Deriving this dynamically keeps the unscheduled view consistent when a task is edited, completed, or deleted.
 
 ### 4. Identity Strategy: Client-Side UUID v4
 - **Decision:** Primary keys for `tasks` and `availabilityWindows` are generated client-side using `crypto.randomUUID()`.
@@ -160,12 +164,17 @@ export const db = new SmartTaskManagerDb();
 - **Workflow on Failure:**
   1. If storage operations fail (quota exceeded, corrupt disk, aborted transaction), Dexie rolls back all database modifications to the last committed state.
   2. The Repository Seam catches the rejection and throws a typed `PersistenceError`.
-  3. The Application layer / React Hook reverts any optimistic UI state and dispatches an informative error toast: *"Failed to save changes. Your previous data was preserved."*
+  3. The Application layer / React Hook leaves its state untouched (updates are pessimistic, see ADR-0004) and dispatches an informative error toast: *"Failed to save changes. Your previous data was preserved."*
   4. Fulfills NFR-04: The app preserves the last valid state and never presents failed changes as saved.
 
 ### 6. Schema Evolution & Versioning Pipeline
 - **Decision:** All schema changes must be declared using Dexie's declarative versioning (`db.version(n).stores(...).upgrade(...)`).
 - **Rationale:** Guarantees forward compatibility and non-destructive data migrations across application updates, satisfying NFR-03.
+
+### 7. Atomic Task/Window and Schedule Updates (Phase 3 amendment)
+- **Decision:** Changes that affect daily schedules are written in one Dexie transaction together with the affected `dailySchedules` records: deleting a task (its allocations are removed from every schedule), changing a task's duration (its allocation is removed), and removing an availability window (allocations inside it are removed). Which schedules change is computed by pure domain functions; the repository only applies the result atomically.
+- **Decision:** The daily schedule repository can read all schedules from a given date onward, which the reservation rule needs.
+- **Rationale:** FR-TM-03 and FR-DP-05 require schedules never to reference deleted tasks, wrongly sized blocks, or removed windows; NFR-04 requires that a failed write leaves neither half applied.
 
 ---
 

@@ -1,14 +1,16 @@
 # ADR-0001: Architecture Variant Selection (Pure Client-Side SPA vs Fullstack C#)
 
-> [!IMPORTANT]
-> **Deliverable Translation Notice**:
-> This document represents the internal, organic Architecture Decision Record drafted during Phase 2 wayfinding.
-> Prior to final project submission, this decision **must be translated into the official deliverable format** using `docs/adr-template.md` and saved to `docs/adr/0001-architecture-variant-selection.md`.
-
-- **Status:** Accepted (for MVP)
+- **Status:** Accepted (for MVP), amended in Phase 3
 - **Date:** 2026-11-20
 - **Decision Makers:** Development Team (`jakspt`)
 - **Ticket Reference:** [[#8] Evaluate and justify architecture variants (Client-Side SPA vs Fullstack C#)](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/issues/8)
+
+## Phase 3 Amendments
+
+Rationale for each amendment: `docs/implementation.md` §2.
+
+- **Deployment deferred (§2.8):** the official run path is local (`npm ci && npm run dev`). Static hosting stays the target but is optional until the MVP Definition of Done passes; a deployment base path would come from a Vite environment variable.
+- **Versions:** the stack uses the latest stable React, TypeScript, and Vite rather than the versions named below (`docs/implementation.md` §3).
 
 ---
 

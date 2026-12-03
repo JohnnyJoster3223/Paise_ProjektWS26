@@ -62,5 +62,5 @@ One developer implements with AI; teammates review.
 
 - `docs/adr/`: Phase 2 hand-in copy, **frozen**. Do not edit or consult; `ai_docs/adr/` holds the same decisions.
 - `docs/architecture.md`: Phase 2 hand-in, **frozen**. Do not edit; it is the baseline that deviations are measured against.
-- `ai_docs/adr/`: live ADRs for agents. New ADRs go here.
-- `docs/implementation.md`: deviations from the Phase 2 architecture and Phase 3 technical decisions. Where it disagrees with an ADR, `docs/implementation.md` wins.
+- `ai_docs/adr/`: live ADRs for agents, amended with each Phase 3 deviation. New ADRs go here.
+- `docs/implementation.md`: deviations from the Phase 2 architecture and Phase 3 technical decisions. Where it disagrees with an ADR, `docs/implementation.md` wins. A new deviation goes into both: rationale here, amended content in the ADR.

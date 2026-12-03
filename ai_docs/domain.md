@@ -6,7 +6,10 @@ How the engineering skills should consume this repo's domain documentation when 
 
 - **`GLOSSARY.md`** at the repo root, or
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
-- **`ai_docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/ai_docs/adr/` for context-scoped decisions.
+- **`ai_docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/ai_docs/adr/` for context-scoped decisions. Each ADR's "Phase 3 Amendments" section lists what changed since Phase 2.
+- **`docs/implementation.md` §2**: the Phase 3 deviations from the architecture and their rationale. Where it and an ADR disagree, `docs/implementation.md` wins; amend the ADR to match.
+
+`docs/adr/` and `docs/architecture.md` are frozen Phase 2 hand-ins: leave them unread and unedited.
 
 If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
 

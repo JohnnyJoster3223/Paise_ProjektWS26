@@ -1,14 +1,18 @@
 # ADR-0004: Modular Client Monolith Architecture, Component Design, and Public Module Interfaces
 
-> [!IMPORTANT]
-> **Deliverable Translation Notice**:
-> This document represents the internal, organic Architecture Decision Record drafted during Phase 2 wayfinding.
-> Prior to final project submission, this decision **must be translated into the official deliverable format** using `docs/adr-template.md` and saved to `docs/adr/0004-component-architecture-and-module-interfaces.md`.
-
-- **Status:** Accepted (for MVP)
+- **Status:** Accepted (for MVP), amended in Phase 3
 - **Date:** 2026-11-20
 - **Decision Makers:** Development Team (`jakspt`)
 - **Ticket Reference:** [[#11] Design component architecture and public module interfaces](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/issues/11)
+
+## Phase 3 Amendments
+
+Rationale for each amendment: `docs/implementation.md` §2. The specifications below already reflect them; the C4 diagrams are kept as drawn in Phase 2.
+
+- **Two views, no router (§2.5):** the Presentation layer has a **Plan** view (date picker, next-task banner for today, availability windows, daily schedule, unscheduled tasks) and a **Tasks** view (ranked list, create/edit/delete, completion), switched by application state. Dashboard, Daily Schedule, and Window Manager views are folded into Plan.
+- **Injected clock (§2.7):** each state provider receives `clock: () => Date` (default: system clock) alongside its repositories; hooks read time only through it.
+- **Repository Seam extensions (§2.3, §2.6):** schedules can be read from a date onward, and task/window changes that affect schedules are written atomically with them (ADR-0002, Decision 7).
+- **Versions:** React, Vite, and TypeScript are the latest stable releases, not "React 18".
 
 ---
 
@@ -41,8 +45,8 @@ We must define:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ 1. Presentation Layer (React 18 + Vite + Tailwind CSS + shadcn/ui)     │
-│    - DashboardView, TaskListView, DailyScheduleView, WindowManagerView │
+│ 1. Presentation Layer (React + Vite + Tailwind CSS + shadcn/ui)        │
+│    - PlanView, TasksView                                               │
 ├────────────────────────────────────────────────────────────────────────┤
 │ 2. Application Layer (React Context & Custom Hooks)                    │
 │    - TasksContext / useTasks, ScheduleContext / useDailySchedule       │
@@ -100,9 +104,15 @@ export interface AvailabilityWindowRepository {
  */
 export interface DailyScheduleRepository {
   getByDate(date: string): Promise<DailyScheduleRecord | null>;
+  getFromDate(date: string): Promise<DailyScheduleRecord[]>; // Phase 3: reservation rule
   save(schedule: DailyScheduleRecord): Promise<void>;
   delete(date: string): Promise<void>;
 }
+
+// Phase 3: the Seam also offers atomic operations that write a task deletion,
+// a task duration change, or a window removal together with the affected
+// daily schedules in one transaction (ADR-0002, Decision 7). Exact shape is
+// settled by the ticket that introduces it.
 ```
 
 #### B. Domain Core Contracts (`src/domain/`)
@@ -129,6 +139,8 @@ export function compareTasksByPriority(
 ): number;
 
 // src/domain/scheduling/engine.ts
+// Phase 3: generateDailySchedule also receives the daily schedules of other
+// dates from today onward (reservation rule, ADR-0003).
 export interface ScheduledTaskAllocation {
   taskId: string;
   startTime: string; // "HH:mm"
@@ -161,6 +173,9 @@ export function generateDailySchedule(
 #### C. Application Layer: Custom Hooks & State Contracts (`src/application/`)
 
 ```typescript
+// Phase 3: every provider (TasksContext, ScheduleContext, AvailabilityContext)
+// receives its repositories and `clock: () => Date` (default: system clock).
+
 // src/application/hooks/useTasks.ts
 export interface UseTasksResult {
   tasks: TaskRecord[];
@@ -308,7 +323,7 @@ src/
 │   ├── context/             # TasksContext, ScheduleContext, AvailabilityContext
 │   └── hooks/               # useTasks, useDailySchedule, useAvailabilityWindows
 └── components/              # Tier 1: Presentation layer
-    ├── views/               # DashboardView, TaskListView, ScheduleView
+    ├── views/               # PlanView, TasksView
     ├── layout/              # Navbar, Sidebar, AppLayout
     └── ui/                  # shadcn/ui primitives (Button, Card, Dialog, Toast)
 ```
