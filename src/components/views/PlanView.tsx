@@ -2,6 +2,7 @@ import { CircleAlert, Clock, LoaderCircle, Trash2, X } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useAvailabilityWindows } from '@/application/hooks/useAvailabilityWindows';
 import { WindowForm } from '@/components/availability/WindowForm';
+import { DailySchedule } from '@/components/schedule/DailySchedule';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -107,6 +108,8 @@ export function PlanView() {
 
         <WindowForm onSubmit={addWindow} disabled={!isReady} />
       </section>
+
+      <DailySchedule />
     </section>
   );
 }
