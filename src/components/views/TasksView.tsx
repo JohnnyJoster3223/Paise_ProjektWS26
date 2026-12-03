@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useTasks } from '@/application/hooks/useTasks';
+import { useTasks, type CompleteTaskResult } from '@/application/hooks/useTasks';
 import { TaskDetails } from '@/components/tasks/TaskDetails';
 import { TaskForm } from '@/components/tasks/TaskForm';
 import { taskToInput } from '@/domain/tasks/editTask';
@@ -22,8 +22,8 @@ type PendingAction = { action: 'edit' | 'delete'; id: string };
 
 export function TasksView() {
   const {
-    tasks,
     rankedTasks,
+    completedTasks,
     isLoading,
     isReady,
     error,
@@ -32,7 +32,7 @@ export function TasksView() {
     updateTask,
     deleteTask,
     completeTask,
-    uncompleteTask,
+    markTaskUnfinished,
   } = useTasks();
   // At most one task is edited or awaiting delete confirmation at a time.
   const [pending, setPending] = useState<PendingAction | null>(null);
@@ -41,7 +41,6 @@ export function TasksView() {
   const [isDeleting, setIsDeleting] = useState(false);
   // The task whose completion is being saved; its toggle is disabled meanwhile.
   const [savingCompletionId, setSavingCompletionId] = useState<string | null>(null);
-  const completedTasks = tasks.filter((task) => task.isCompleted);
 
   async function confirmDelete(id: string) {
     setIsDeleting(true);
@@ -52,10 +51,13 @@ export function TasksView() {
     }
   }
 
-  async function changeCompletion(id: string, save: (id: string) => Promise<unknown>) {
+  async function changeCompletion(id: string, save: (id: string) => Promise<CompleteTaskResult>) {
     setSavingCompletionId(id);
-    await save(id);
-    setSavingCompletionId(null);
+    try {
+      await save(id);
+    } finally {
+      setSavingCompletionId(null);
+    }
   }
 
   return (
@@ -210,7 +212,7 @@ export function TasksView() {
                   size="sm"
                   aria-label={`Mark ${task.title} unfinished`}
                   disabled={savingCompletionId === task.id}
-                  onClick={() => changeCompletion(task.id, uncompleteTask)}
+                  onClick={() => changeCompletion(task.id, markTaskUnfinished)}
                 >
                   <Undo2 aria-hidden="true" />
                   Mark unfinished

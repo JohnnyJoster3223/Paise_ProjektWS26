@@ -12,14 +12,16 @@ export type SaveTaskResult =
 /** Outcome of a delete attempt. */
 export type DeleteTaskResult = { status: 'deleted' } | { status: 'failed' };
 
-/** Outcome of marking a task completed or unfinished again. */
-export type CompletionResult = { status: 'saved'; task: TaskRecord } | { status: 'failed' };
+/** Outcome of completing a task or marking it unfinished again; there is no input to reject. */
+export type CompleteTaskResult = Exclude<SaveTaskResult, { status: 'invalid' }>;
 
 export interface UseTasksResult {
   /** The tasks as last confirmed by storage, oldest first. */
   tasks: TaskRecord[];
   /** The unfinished tasks in priority order with their scores, ranked at the provider's clock. */
   rankedTasks: RankedTask[];
+  /** The completed tasks, oldest first; they are never ranked. */
+  completedTasks: TaskRecord[];
   /** True while the tasks are read at start-up. */
   isLoading: boolean;
   /** True once the tasks were read successfully; creating, editing and deleting are refused until then. */
@@ -33,9 +35,9 @@ export interface UseTasksResult {
   /** Deletes a task; state changes only after storage confirms. */
   deleteTask: (id: string) => Promise<DeleteTaskResult>;
   /** Marks an unfinished task completed; state changes only after storage confirms. */
-  completeTask: (id: string) => Promise<CompletionResult>;
+  completeTask: (id: string) => Promise<CompleteTaskResult>;
   /** Marks a completed task unfinished again (undo); state changes only after storage confirms. */
-  uncompleteTask: (id: string) => Promise<CompletionResult>;
+  markTaskUnfinished: (id: string) => Promise<CompleteTaskResult>;
   dismissError: () => void;
 }
 

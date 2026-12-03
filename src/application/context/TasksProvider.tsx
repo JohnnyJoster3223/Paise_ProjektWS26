@@ -9,7 +9,7 @@ import type { TaskRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
 import {
   TasksContext,
-  type CompletionResult,
+  type CompleteTaskResult,
   type DeleteTaskResult,
   type SaveTaskResult,
   type UseTasksResult,
@@ -87,6 +87,22 @@ export function TasksProvider({
     [taskRepository, clock, isReady],
   );
 
+  /** Saves a changed version of a held task, then puts it in place of the old one. */
+  const saveReplacement = useCallback(
+    async (task: TaskRecord): Promise<CompleteTaskResult> => {
+      try {
+        await taskRepository.save(task);
+      } catch {
+        setError(new Error(SAVE_FAILED_MESSAGE));
+        return { status: 'failed' };
+      }
+      setTasks((latest) => latest.map((existing) => (existing.id === task.id ? task : existing)));
+      setError(null);
+      return { status: 'saved', task };
+    },
+    [taskRepository],
+  );
+
   const updateTask = useCallback(
     async (id: string, input: TaskInput): Promise<SaveTaskResult> => {
       const current = tasks.find((task) => task.id === id);
@@ -97,18 +113,9 @@ export function TasksProvider({
       if (!validation.ok) {
         return { status: 'invalid', errors: validation.errors };
       }
-      const task = editTask(current, validation.value, clock());
-      try {
-        await taskRepository.save(task);
-      } catch {
-        setError(new Error(SAVE_FAILED_MESSAGE));
-        return { status: 'failed' };
-      }
-      setTasks((latest) => latest.map((existing) => (existing.id === id ? task : existing)));
-      setError(null);
-      return { status: 'saved', task };
+      return saveReplacement(editTask(current, validation.value, clock()));
     },
-    [taskRepository, clock, isReady, tasks],
+    [saveReplacement, clock, isReady, tasks],
   );
 
   const deleteTask = useCallback(
@@ -130,7 +137,7 @@ export function TasksProvider({
   );
 
   const saveCompletion = useCallback(
-    async (id: string, isCompleted: boolean): Promise<CompletionResult> => {
+    async (id: string, isCompleted: boolean): Promise<CompleteTaskResult> => {
       const current = tasks.find((task) => task.id === id);
       if (!isReady || current === undefined) {
         return { status: 'failed' };
@@ -139,33 +146,29 @@ export function TasksProvider({
         // A view that was out of date asked for the state the task already has.
         return { status: 'saved', task: current };
       }
-      const task = setTaskCompletion(current, isCompleted, clock());
-      try {
-        await taskRepository.save(task);
-      } catch {
-        setError(new Error(SAVE_FAILED_MESSAGE));
-        return { status: 'failed' };
-      }
-      setTasks((latest) => latest.map((existing) => (existing.id === id ? task : existing)));
-      setError(null);
-      return { status: 'saved', task };
+      return saveReplacement(setTaskCompletion(current, isCompleted, clock()));
     },
-    [taskRepository, clock, isReady, tasks],
+    [saveReplacement, clock, isReady, tasks],
   );
 
   const completeTask = useCallback((id: string) => saveCompletion(id, true), [saveCompletion]);
-  const uncompleteTask = useCallback((id: string) => saveCompletion(id, false), [saveCompletion]);
+  const markTaskUnfinished = useCallback(
+    (id: string) => saveCompletion(id, false),
+    [saveCompletion],
+  );
 
   const dismissError = useCallback(() => setError(null), []);
 
   // Ranked at the provider's clock whenever the tasks change, so a deadline
   // that has come closer raises its task's rank when the app loads.
   const rankedTasks = useMemo(() => rankTasks(tasks, clock()), [tasks, clock]);
+  const completedTasks = useMemo(() => tasks.filter((task) => task.isCompleted), [tasks]);
 
   const state = useMemo<UseTasksResult>(
     () => ({
       tasks,
       rankedTasks,
+      completedTasks,
       isLoading,
       isReady,
       error,
@@ -173,12 +176,13 @@ export function TasksProvider({
       updateTask,
       deleteTask,
       completeTask,
-      uncompleteTask,
+      markTaskUnfinished,
       dismissError,
     }),
     [
       tasks,
       rankedTasks,
+      completedTasks,
       isLoading,
       isReady,
       error,
@@ -186,7 +190,7 @@ export function TasksProvider({
       updateTask,
       deleteTask,
       completeTask,
-      uncompleteTask,
+      markTaskUnfinished,
       dismissError,
     ],
   );

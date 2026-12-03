@@ -86,8 +86,8 @@ The baseline does not specify these interactions:
 ### 2.11 Completion is two actions that report the outcome
 
 - **Baseline:** ADR-0004's `useTasks().toggleTaskCompletion(id: string)` flips the stored state and resolves to `void`.
-- **Change:** `completeTask(id)` marks an unfinished task completed and `uncompleteTask(id)` marks a completed task unfinished again (§2.6). Both resolve to `{ status: 'saved', task }` or `{ status: 'failed' }` (storage rejected, or the start-up load has not succeeded; `error` holds a user-facing message). The Domain Core's `setTaskCompletion` builds the new record and stamps `updatedAt` from the provider's clock.
-- **Why:** the Tasks view shows the two actions as separate buttons in separate lists, so each call site states its intent; a toggle would flip a task back that a stale view still showed in its old state; asking for the state a task already has changes nothing. Reporting the outcome lets the view keep the button disabled until storage answers, as with create, edit and delete.
+- **Change:** `completeTask(id)` marks an unfinished task completed and `markTaskUnfinished(id)` marks a completed task unfinished again (§2.6). Both resolve to `{ status: 'saved', task }` or `{ status: 'failed' }` (storage rejected, or the start-up load has not succeeded; `error` holds a user-facing message). The Domain Core's `setTaskCompletion` builds the new record and stamps `updatedAt` from the provider's clock. Asking for the state a task already has changes nothing. `completedTasks` lists the completed tasks for the view's Completed section, next to the ranked unfinished tasks.
+- **Why:** the Tasks view shows the two actions as separate buttons in separate lists, so each call site states its intent; a toggle would flip a task back that a stale view still showed in its old state. Reporting the outcome lets the view keep the button disabled until storage answers, as with create, edit and delete.
 
 ## 3. Technical Decisions
 

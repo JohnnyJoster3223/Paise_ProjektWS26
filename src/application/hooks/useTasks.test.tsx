@@ -480,6 +480,7 @@ describe('useTasks: completing a task', () => {
     expect(outcome).toEqual({ status: 'saved', task: completed });
     expect(result.current.tasks).toEqual([completed, other]);
     expect(result.current.rankedTasks.map((entry) => entry.task.id)).toEqual(['other']);
+    expect(result.current.completedTasks).toEqual([completed]);
 
     const reloaded = renderUseTasks(repository);
     await waitFor(() => expect(reloaded.result.current.isLoading).toBe(false));
@@ -496,12 +497,13 @@ describe('useTasks: marking a completed task unfinished again', () => {
     expect(result.current.rankedTasks).toEqual([]);
 
     await act(async () => {
-      await result.current.uncompleteTask('saved-1');
+      await result.current.markTaskUnfinished('saved-1');
     });
 
     const reopened: TaskRecord = { ...savedTask, updatedAt: '2026-12-03T09:00:00.000Z' };
     expect(result.current.tasks).toEqual([reopened]);
     expect(result.current.rankedTasks.map((entry) => entry.task.id)).toEqual(['saved-1']);
+    expect(result.current.completedTasks).toEqual([]);
     expect(await repository.getAll()).toEqual([reopened]);
   });
 });
@@ -515,10 +517,10 @@ describe('useTasks: completion storage failure (NFR-04)', () => {
 
     repository.failWrites = true;
     let completing: Awaited<ReturnType<typeof result.current.completeTask>> | undefined;
-    let reopening: Awaited<ReturnType<typeof result.current.uncompleteTask>> | undefined;
+    let reopening: Awaited<ReturnType<typeof result.current.markTaskUnfinished>> | undefined;
     await act(async () => {
       completing = await result.current.completeTask('saved-1');
-      reopening = await result.current.uncompleteTask('done');
+      reopening = await result.current.markTaskUnfinished('done');
     });
 
     expect(completing).toEqual({ status: 'failed' });
@@ -554,10 +556,10 @@ describe('useTasks: completion that is already in place', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     let completing: Awaited<ReturnType<typeof result.current.completeTask>> | undefined;
-    let reopening: Awaited<ReturnType<typeof result.current.uncompleteTask>> | undefined;
+    let reopening: Awaited<ReturnType<typeof result.current.markTaskUnfinished>> | undefined;
     await act(async () => {
       completing = await result.current.completeTask('done');
-      reopening = await result.current.uncompleteTask('saved-1');
+      reopening = await result.current.markTaskUnfinished('saved-1');
     });
 
     expect(completing).toEqual({ status: 'saved', task: completed });

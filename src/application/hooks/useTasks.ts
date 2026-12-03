@@ -2,7 +2,7 @@ import { useContext } from 'react';
 import { TasksContext, type UseTasksResult } from '../context/TasksContext';
 
 export type {
-  CompletionResult,
+  CompleteTaskResult,
   DeleteTaskResult,
   SaveTaskResult,
   UseTasksResult,
