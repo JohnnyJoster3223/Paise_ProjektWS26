@@ -15,8 +15,9 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Versions:** React, Vite, and TypeScript are the latest stable releases, not "React 18".
 - **shadcn/ui helpers (§2.9):** shadcn's class-merging helpers live in `src/components/lib/`, not a top-level `src/lib/`.
 - **`createTask` validates raw input (§2.10):** `createTask(input: TaskInput)` takes the form's raw values, validates them in the Domain Core, and resolves to `saved` (with the task), `invalid` (with one message per field), or `failed` (storage rejected, `error` set). `error` carries a user-facing message; `dismissError()` clears it. `isReady` turns true once the start-up load succeeded; until then `createTask` is refused, so a failed load is never hidden behind a list of only new tasks (NFR-04).
-- **Edit and delete report the outcome (§2.12):** `updateTask(id, input: TaskInput)` validates raw form input like `createTask`; both resolve to `SaveTaskResult`, which replaces `CreateTaskResult`. `deleteTask(id)` resolves to `deleted` or `failed`.
-- **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked at the provider's clock.
+- **Completion as two actions (§2.11):** `completeTask(id)` and `markTaskUnfinished(id)` replace `toggleTaskCompletion` and resolve to `saved` or `failed`; `completedTasks` lists the completed tasks.
+- **Edit and delete report the outcome (§2.12):** `updateTask(id, input: TaskInput)` validates raw form input like `createTask`; both resolve to `SaveTaskResult`, which replaces `CreateTaskResult`. `deleteTask(id)` resolves to `deleted` or `failed`. Like `createTask`, editing, deleting and completion are refused until `isReady`.
+- **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked by the Domain Core's `rankTasks` at the provider's clock.
 - **No `refreshTasks` (§2.14):** tasks are read once at start-up; nothing else writes to IndexedDB while the app is open.
 
 ---
@@ -142,6 +143,14 @@ export function compareTasksByPriority(
   b: TaskRecord,
   now: Date
 ): number;
+
+export interface RankedTask { // Phase 3 (§2.13)
+  task: TaskRecord;
+  priority: PriorityBreakdown;
+}
+
+// Phase 3 (§2.13): the unfinished tasks, sorted by compareTasksByPriority.
+export function rankTasks(tasks: readonly TaskRecord[], now: Date): RankedTask[];
 
 // src/domain/scheduling/engine.ts
 // Phase 3: generateDailySchedule also receives the daily schedules of other
