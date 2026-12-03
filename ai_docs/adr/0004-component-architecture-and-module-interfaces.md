@@ -19,7 +19,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Edit and delete report the outcome (§2.12):** `updateTask(id, input: TaskInput)` validates raw form input like `createTask`; both resolve to `SaveTaskResult`, which replaces `CreateTaskResult`. `deleteTask(id)` resolves to `deleted` or `failed`. Like `createTask`, editing, deleting and completion are refused until `isReady`.
 - **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked by the Domain Core's `rankTasks` at the provider's clock.
 - **No `refreshTasks` (§2.14):** tasks are read once at start-up; nothing else writes to IndexedDB while the app is open.
-- **Daily schedule (§2.16):** `useDailySchedule()` joins the selected date's stored schedule with the tasks and windows: `hasSchedule`, `scheduledItems`, `unscheduledItems` (with reasons), `isReady`, `error`, `generate()` (resolves to `generated` or `failed`, refused until everything was read), and `dismissError()`. `DailyScheduleRepository` has `getByDate` (`undefined` when none), `getFromDate` (that date and later, earliest first; read for the reservation rule, §2.3) and `save`; `generateDailySchedule` returns `{ schedule, unscheduledTasks }`.
+- **Daily schedule (§2.16):** `useDailySchedule()` joins the selected date's stored schedule with the tasks and windows: `hasSchedule`, `scheduledItems`, `unscheduledItems` (with reasons), `isReady`, `error`, `generate()` (resolves to `generated` or `failed`, refused until everything was read), and `dismissError()`. `DailyScheduleRepository` has `getByDate` (`undefined` when none), `getFromDate` (that date and later, earliest first; read for the reservation rule, §2.3) and `save`; `generateDailySchedule` returns `{ schedule, unscheduledTasks }`, and the provider passes it, like `findUnscheduledTasks`, only the schedule candidates from `findScheduleCandidates` (§2.3).
 - **Availability windows (§2.15):** `useAvailabilityWindows()` holds the Plan view's `selectedDate` (starting on the provider clock's today) and that date's `windows`. `addWindow(input: WindowInput)` validates raw `HH:mm` input and resolves to `saved`, `invalid`, or `failed`; `removeWindow(id)` resolves to `removed` or `failed`; both are refused until `isReady`. `AvailabilityWindowRepository` has no `saveBulk`.
 
 ---
@@ -155,8 +155,9 @@ export interface RankedTask { // Phase 3 (§2.13)
 export function rankTasks(tasks: readonly TaskRecord[], now: Date): RankedTask[];
 
 // src/domain/scheduling/engine.ts
-// Phase 3: generateDailySchedule also receives the daily schedules of other
-// dates from today onward (reservation rule, ADR-0003).
+// Phase 3: callers pass generateDailySchedule the schedule candidates from
+// findScheduleCandidates(tasks, schedules, targetDate, now), which drops tasks
+// reserved by the daily schedules of other dates from today onward (ADR-0003).
 export interface ScheduledTaskAllocation {
   taskId: string;
   startTime: string; // "HH:mm"

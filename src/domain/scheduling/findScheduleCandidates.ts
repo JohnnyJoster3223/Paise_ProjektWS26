@@ -8,7 +8,7 @@ import { toCalendarDate, type CalendarDate } from '../time/calendarDate';
  * §2.3). Schedules of past dates reserve nothing, and the target date's own
  * schedule reserves nothing for itself. "Today" is the local date of `now`.
  */
-export function findReservedTaskIds(
+function findReservedTaskIds(
   schedules: readonly DailyScheduleRecord[],
   targetDate: CalendarDate,
   now: Date,

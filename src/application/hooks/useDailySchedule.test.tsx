@@ -506,8 +506,8 @@ describe('useDailySchedule: reserved tasks', () => {
   it('reports an error and refuses to generate when the reserving schedules cannot be read', async () => {
     const schedules = new InMemoryDailyScheduleRepository({
       schedules: [storedSchedule('2026-12-04', 'planned')],
+      failReadsFromDate: true,
     });
-    schedules.getFromDate = () => Promise.reject(new Error('Simulated read failure.'));
     const { result } = await renderReady({
       tasks: new InMemoryTaskRepository({ tasks: [task('planned', 60)] }),
       windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),

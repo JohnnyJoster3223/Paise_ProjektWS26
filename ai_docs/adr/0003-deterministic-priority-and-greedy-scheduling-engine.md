@@ -11,7 +11,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The algorithm below 
 
 - **Importance optional (§2.1):** an absent importance scores as Medium (25), as before.
 - **Date-only deadline (§2.2):** urgency uses the end of the deadline date in local time.
-- **Reserved tasks (§2.3):** candidates exclude tasks reserved by another date's schedule (today or later); see Algorithm Step 1.
+- **Reserved tasks (§2.3):** candidates exclude tasks reserved by another date's schedule (today or later); see Algorithm Step 1. The reservation part is its own Domain Core function, `findScheduleCandidates`, applied before `generateDailySchedule`, because the unscheduled list of a stored schedule needs it too (§2.16).
 - **Today starts now (§2.4):** when the target date is today, windows are clipped at `now`; see Algorithm Step 3.
 
 ---
@@ -125,7 +125,7 @@ To prevent date/timezone parsing bugs and floating-point errors:
 #### Input:
 - `tasks: TaskRecord[]` (all tasks in store)
 - `windows: AvailabilityWindowRecord[]` (windows defined for the target date)
-- the daily schedules of other dates from today onward (for the reservation rule; Phase 3)
+- the daily schedules of other dates from today onward (for the reservation rule; Phase 3: `findScheduleCandidates` applies it and passes only the schedule candidates in as `tasks`)
 - `targetDate: string` ("YYYY-MM-DD")
 - `now: Date` (injected current time)
 
@@ -207,7 +207,8 @@ export function compareTasksByPriority(
 ): number;
 
 // src/domain/scheduling/engine.ts
-// Phase 3: also receives the daily schedules of other dates from today onward (reservation rule).
+// Phase 3: `tasks` are the schedule candidates from findScheduleCandidates(tasks, schedules, targetDate, now),
+// which drops tasks reserved by the daily schedules of other dates from today onward.
 export function generateDailySchedule(
   tasks: TaskRecord[],
   windows: AvailabilityWindowRecord[],
