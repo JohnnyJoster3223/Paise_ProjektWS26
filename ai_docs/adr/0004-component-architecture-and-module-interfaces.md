@@ -13,6 +13,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Injected clock (§2.7):** each state provider receives `clock: () => Date` (default: system clock) alongside its repositories; hooks read time only through it.
 - **Repository Seam extensions (§2.3, §2.6):** schedules can be read from a date onward, and task/window changes that affect schedules are written atomically with them (ADR-0002, Decision 7).
 - **Versions:** React, Vite, and TypeScript are the latest stable releases, not "React 18".
+- **shadcn/ui helpers (§2.9):** shadcn's class-merging helpers live in `src/components/lib/`, not a top-level `src/lib/`.
 
 ---
 
@@ -325,7 +326,8 @@ src/
 └── components/              # Tier 1: Presentation layer
     ├── views/               # PlanView, TasksView
     ├── layout/              # Navbar, Sidebar, AppLayout
-    └── ui/                  # shadcn/ui primitives (Button, Card, Dialog, Toast)
+    ├── ui/                  # shadcn/ui primitives (Button, Card, Dialog, Toast)
+    └── lib/                 # shadcn/ui helpers (class merging)
 ```
 
 ---

@@ -69,10 +69,37 @@ The baseline does not specify these interactions:
 - **Baseline:** deployment to GitHub Pages via GitHub Actions.
 - **Change:** the official run path is local (`npm ci && npm run dev`). Deployment is optional, after the MVP Definition of Done passes. If added, the base path comes from a Vite environment variable.
 
+### 2.9 shadcn/ui helpers live in the Presentation tier
+
+- **Baseline:** ADR-0004's directory tree has only the four tier folders under `src/`; shadcn/ui's default places its helpers in `src/lib/`.
+- **Change:** the helpers live in `src/components/lib/` (`components.json` aliases point there), so `src/` holds only the four tiers.
+- **Why:** the helpers (class merging) serve only UI components. A top-level `src/lib/` would be a fifth folder outside the tier-boundary lint rules.
+
 ## 3. Technical Decisions
 
 - **Project layout:** Vite `react-ts` project at the repository root, so source paths match the architecture's tiers.
-- **Toolchain:** npm, Node version pinned (`.nvmrc` and `engines`), TypeScript `strict`, ESLint (template default), Prettier.
+- **Toolchain:** npm, Node version pinned (`.nvmrc` and `engines`), TypeScript `strict`, ESLint, Prettier. The current Vite template ships oxlint instead of ESLint; we use ESLint because the tier boundaries and the system-time ban below rely on its built-in `no-restricted-imports` and `no-restricted-syntax` rules.
+- **Versions (scaffold, December 2026):** the latest stable releases that work together. Node is pinned to the current LTS line; dependency versions are not held back.
+
+  | Area | Package | Version |
+  |---|---|---|
+  | Runtime | Node.js (`.nvmrc`, `engines`) | 26 (LTS "Lithium") |
+  | UI | React / React DOM | 19.3.1 |
+  | UI | Tailwind CSS (`@tailwindcss/vite`) | 4.3.5 |
+  | UI | shadcn/ui CLI (`shadcn`), style `radix-nova` | 4.24.0 |
+  | UI | shadcn/ui runtime: `radix-ui`, `cn`, `class-variance-authority`, `tw-animate-css` | 1.8.1, 0.5.2, 0.7.1, 1.4.0 |
+  | UI | Lucide (`lucide-react`) | 1.87.0 |
+  | Build | Vite / `@vitejs/plugin-react` | 8.4.1 / 6.3.1 |
+  | Language | TypeScript | 6.0.3 |
+  | Test | Vitest / jsdom / Testing Library (React) | 5.1.2 / 31.0.1 / 16.3.3 |
+  | Quality | ESLint / typescript-eslint / Prettier | 10.16.0 / 8.74.0 / 3.10.2 |
+  | Persistence | Dexie | added with the first persistence ticket (latest stable then) |
+
+  - **TypeScript 6, not 7:** TypeScript 7.0 (the native compiler) is the latest release, but typescript-eslint 8.74 supports only `<6.1`. TypeScript 6.0.3 is the newest version the lint tooling accepts. Upgrade once typescript-eslint supports 7.
+  - **shadcn/ui runtime packages:** `shadcn init` installs `radix-ui` (accessible primitives), `cn` (class merging, published by shadcn as the replacement for `clsx` + `tailwind-merge`), `class-variance-authority` (component variants), and `tw-animate-css` (animation utilities). They are part of shadcn/ui, not extra libraries. The Geist web font that `init` also adds was removed: it is outside the Phase 2 stack, and the system font stack is used instead.
+  - **jsdom and Testing Library (dev only):** let the app-shell smoke test render React and click the view switch.
+- **Tier boundaries in lint:** per-folder `no-restricted-imports` blocks in `eslint.config.js`. The Domain Core (`src/domain/`) may import only from itself (relative paths or `@/domain/...`). The Presentation tier (`src/components/`) may not import `dexie` or `src/repositories/dexie/`. shadcn helpers live in `src/components/lib/` so `src/` holds only the four tiers.
+- **Single clock module:** `src/application/clock.ts` exports `systemClock`; `no-restricted-syntax` rejects `Date.now()`, `Date()` and argument-less `new Date()` everywhere else in `src/` (§2.7).
 - **Duration input:** required positive whole minutes, pre-filled with 30 so a title is all a user must type (FR-TM-01, FR-TM-05).
 - **Input limits:** title trimmed and 1–200 characters, description at most 2000 characters, duration 1–1440 minutes (a longer task could never fit a day).
 - **UI language and formats:** English UI, 24-hour `HH:mm` times, dates in the browser's locale format.
@@ -87,8 +114,8 @@ Tests are written test-first during Phase 3, at three seams:
 2. **Repository Seam:** an in-memory implementation of the repository interfaces backs application-layer tests. A failing variant verifies NFR-04 (a failed save leaves state unchanged and shows an error).
 3. **Dexie adapter:** light tests against `fake-indexeddb` (dev dependency only), mainly the delete-and-unschedule transaction.
 
-UI component tests are deferred to Phase 4.
+UI component tests are deferred to Phase 4. The one exception is the app-shell smoke test (`AppLayout.test.tsx`), which checks that the walking skeleton renders and switches views.
 
 ## 5. Running the Application
 
-See [README.md](../README.md). _TBD: written with the scaffold ticket._
+See [README.md](../README.md), section _Getting Started_: install Node 26, run `npm ci`, then `npm run dev`. No configuration is needed.

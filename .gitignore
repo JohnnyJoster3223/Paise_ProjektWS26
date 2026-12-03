@@ -3,3 +3,15 @@
 
 
 node_modules/
+# Build and test output
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment overrides (Vite)
+.env.local
+.env.*.local
+
+# Logs and editor files
+*.log
+.DS_Store
