@@ -7,11 +7,19 @@ Anti-procrastination single-day task planning application focused on determinist
 ### Planning & Tasks
 
 **Task**:
-A distinct unit of personal or professional work to be planned, defined by a title, optional description, duration, deadline, and importance level.
+A distinct unit of personal or professional work to be planned, defined by a title, an estimated duration, and optionally a description, deadline, and importance level.
 _Avoid_: Todo, item, job, ticket
 
+**Completed Task**:
+A task the user has marked as done; it stays visible where it was planned but is never a candidate for schedule generation again unless the user marks it unfinished.
+_Avoid_: Done item, closed task, archived task
+
+**Deadline**:
+The calendar date by which a task should be finished; the task falls due at the end of that day.
+_Avoid_: Due time, cutoff
+
 **Importance Level**:
-A user-assigned discrete rating (Low, Medium, High) indicating how critical a task is to complete.
+An optional, user-assigned discrete rating (Low, Medium, High) indicating how critical a task is to complete; a task without one is ranked as Medium.
 _Avoid_: Urgency, priority score, rank
 
 **Deterministic Priority Score**:
@@ -30,8 +38,16 @@ _Avoid_: Calendar, agenda, timetable
 The scheduling strategy that assigns a task to an availability window as a single, contiguous time block without splitting across multiple windows or days.
 _Avoid_: Task slicing, partial scheduling, chunking
 
+**Reserved Task**:
+An unfinished task contained in the daily schedule of today or a future date; it cannot be placed on any other date. Daily schedules of past dates reserve nothing.
+_Avoid_: Booked task, locked task, assigned task
+
+**Schedule Candidate**:
+An unfinished task that is not reserved by a date other than the one being planned, and is therefore eligible when that date's daily schedule is generated.
+_Avoid_: Eligible task, open task
+
 **Unscheduled Task**:
-An unfinished task that could not fit into the available windows of a target date or has not yet been allocated.
+A schedule candidate for a given date that does not appear in that date's daily schedule, because it did not fit or no schedule has been generated yet. A task reserved by another date is not unscheduled.
 _Avoid_: Backlog item, pending task, overflow
 
 ### Architecture & System Seams

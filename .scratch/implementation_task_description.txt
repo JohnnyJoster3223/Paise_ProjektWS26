@@ -1,0 +1,90 @@
+Aufgabenbeschreibung (Details)
+Ziel: Das definierte MVP mithilfe von AI implementieren und dabei einen strukturierten, nachvollziehbaren und kontrollierten Entwicklungsprozess anwenden. AI soll die Entwicklung beschleunigen, ohne die Verantwortung für Codequalität und technische Entscheidungen zu ersetzen.
+1. Wichtigste Punkte
+
+* Implementierung: Das in Phase 1 definierte MVP auf Basis der Architektur aus Phase 2 entwickeln.
+* AI-assisted Coding: AI aktiv zur Codegenerierung, Implementierung und Problemlösung einsetzen.
+* Iterative Entwicklung: Kleine, überprüfbare Entwicklungsschritte statt vollständiger Implementierung durch einen einzigen Prompt.
+* Code Review: AI-generierten Code verstehen, überprüfen und gegebenenfalls verbessern.
+* Refactoring: AI zur Verbesserung von Struktur, Lesbarkeit und Wartbarkeit einsetzen.
+* Versionskontrolle: Git verwenden und Entwicklungsschritte nachvollziehbar dokumentieren.
+* Funktionsfähiges MVP: Am Ende muss eine tatsächlich ausführbare Anwendung vorliegen.
+
+2. Worauf ist besonders zu achten?
+
+* Understanding over Generation: Die Studierenden müssen den generierten Code verstehen und erklären können.
+* Small Steps: Funktionen schrittweise implementieren und unmittelbar überprüfen.
+* Architecture Compliance: Die Implementierung muss grundsätzlich der geplanten Architektur entsprechen.
+* Code Quality: Verständlicher, modularer und wartbarer Code statt möglichst großer Codebasis.
+* Security: AI-generierten Code auf Sicherheitsprobleme, fehlerhafte Validierung und unsichere Abhängigkeiten prüfen.
+* Dependency Management: Keine unnötigen Libraries oder unbekannten Packages ungeprüft übernehmen.
+* Human Responsibility: AI kann Code schreiben, die Verantwortung für das Ergebnis bleibt beim Entwicklungsteam.
+
+3. Rahmenbedingungen
+Implementierung
+
+* Mindestens die Must-have-Anforderungen des definierten MVP umsetzen.
+* Die Anwendung muss lokal oder in einer geeigneten Umgebung ausführbar sein.
+* Versionskontrolle mit Git verwenden.
+* Eine verständliche Projektstruktur und klare Trennung wesentlicher Verantwortlichkeiten sicherstellen.
+* Konfiguration und Zugangsdaten dürfen nicht fest im Quellcode hinterlegt werden.
+* Wesentliche Abweichungen von der geplanten Architektur dokumentieren.
+
+AI-Einsatz
+
+* AI muss aktiv zur Implementierung eingesetzt werden.
+* Mindestens drei unterschiedliche AI-Anwendungsfälle demonstrieren, beispielsweise:
+   * Generierung einer neuen Funktion oder API.
+   * Analyse und Behebung eines Fehlers.
+   * Refactoring oder Verbesserung bestehenden Codes.
+* Ausgewählte Prompts und Ergebnisse dokumentieren.
+* Mindestens ein Beispiel zeigen, bei dem AI-generierter Code korrigiert oder verbessert werden musste.
+* Unterschiede zwischen AI-Vorschlag und finaler Implementierung nachvollziehbar machen.
+
+Qualitätsanforderungen
+
+* Die Anwendung muss reproduzierbar gestartet werden können.
+* Wesentliche Funktionen müssen demonstrierbar sein.
+* Keine bekannten kritischen Sicherheitsprobleme.
+* Der Code muss für andere Entwickler grundsätzlich verständlich sein.
+* Tests werden spätestens in Phase 4 systematisch ergänzt und ausgewertet.
+
+4. Deliverables
+
+* Source Code – Vollständiger Quellcode im Git-Repository.
+* README.md – Installations-, Konfigurations- und Startanleitung.
+* docs/implementation.md – Überblick über die Implementierung und wesentliche technische Entscheidungen.
+* docs/ai-usage.md – Dokumentation ausgewählter AI-gestützter Entwicklungsschritte.
+* Executable MVP – Lauffähige Anwendung mit den wesentlichen MVP-Funktionen.
+
+5. Typische Fehler vermeiden
+
+* Die gesamte Anwendung mit einem einzigen Prompt generieren und ungeprüft übernehmen.
+* Code verwenden, dessen Funktionsweise nicht verstanden wird.
+* AI-generierte Fehler durch weitere Prompts überdecken, ohne die Ursache zu analysieren.
+* Unnötig viele Frameworks, Libraries oder Services integrieren.
+* Fehlende Fehlerbehandlung oder Eingabevalidierung.
+* Unstrukturierte Implementierung ohne nachvollziehbare Commits.
+* Neue Features implementieren, obwohl zentrale MVP-Funktionen noch nicht funktionieren.
+
+6. Bewertungsschwerpunkte
+
+1. Funktionalität: Werden die wesentlichen MVP-Anforderungen erfüllt?
+2. Codequalität: Ist der Code strukturiert, verständlich und wartbar?
+3. AI-Kompetenz: Wurde AI sinnvoll und kontrolliert eingesetzt?
+4. Problemlösung: Können die Studierenden Fehler analysieren und AI-Ergebnisse verbessern?
+5. Nachvollziehbarkeit: Sind Implementierung und wesentliche Entwicklungsschritte dokumentiert?
+
+7. Definition of Done
+Phase 3 ist abgeschlossen, wenn:
+
+* Ein funktionsfähiges MVP vorliegt.
+* Die wesentlichen Must-have-Anforderungen implementiert sind.
+* Die Anwendung anhand der Dokumentation gestartet werden kann.
+* Der Quellcode versioniert und nachvollziehbar strukturiert ist.
+* Der AI-Einsatz anhand konkreter Beispiele dokumentiert wurde.
+* Die Studierenden zentrale Teile ihrer Implementierung erklären können.
+
+Key Takeaway:
+AI can write code faster than ever, but understanding, reviewing and maintaining it remains an engineering responsibility.
+Entscheidend ist nicht, wie viel Code AI generiert, sondern wie zuverlässig, verständlich und wartbar das entstandene System ist.
