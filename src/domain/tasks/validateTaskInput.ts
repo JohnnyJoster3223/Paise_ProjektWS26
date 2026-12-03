@@ -94,7 +94,7 @@ type DeadlineParse = { ok: true; iso?: string } | { ok: false; message: string }
 
 /**
  * Parses a `YYYY-MM-DD` date into the instant the task falls due: 23:59 on
- * that day in local time (docs/implementation.md ง2.2). Past dates are valid.
+ * that day in local time (docs/implementation.md ยง2.2). Past dates are valid.
  */
 function parseDeadline(raw: string): DeadlineParse {
   const text = raw.trim();
