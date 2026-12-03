@@ -14,7 +14,7 @@ Create the ticket branch `mvp/<NN>-<slug>` off `phase-3/mvp`. `<NN>` is the numb
 
 Call the Skill tool with "tdd" and test at the ticket's **Seams** section: those seams are already agreed with the user. If the ticket has no Seams section, propose seams and wait for the user's yes before writing a test.
 
-Run typechecking regularly, single test files regularly, and the full test suite once at the end.
+Run typechecking regularly, single test files regularly, and `npm run check` once at the end.
 
 If the ticket changes what the UI shows, start the `dev` preview from `.claude/launch.json`, walk the changed flow in the browser, and take a screenshot. The steps you walked become the PR's "How to verify".
 

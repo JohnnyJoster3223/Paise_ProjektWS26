@@ -24,3 +24,5 @@ A feature runs through four layers under `src/`. Open the layer you need rather 
 - `repositories/`: the storage contract in `interfaces.ts`, the Dexie implementation, and `memory/` for tests.
 - `application/`: providers in `context/` holding state and actions, exposed through hooks in `hooks/`.
 - `components/`: views in `views/`, feature components such as `tasks/`, shadcn primitives in `ui/`.
+
+A new provider is composed in `src/main.tsx` and wraps `AppLayout` in `components/layout/AppLayout.test.tsx`; its Dexie table is typed in `repositories/dexie/db.ts`.

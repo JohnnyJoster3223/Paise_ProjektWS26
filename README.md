@@ -72,8 +72,9 @@ To check a production build locally: `npm run build`, then `npm run preview`.
 | `npm run format:check` | Check formatting without changing files               |
 | `npm run build`        | Type-check and build the production bundle to `dist/` |
 | `npm run preview`      | Serve the production build locally                    |
+| `npm run check`        | Run everything CI runs, in CI's order                 |
 
-CI (GitHub Actions) runs typecheck, lint, format check, tests, and build on every pull request into `phase-3/mvp` and `main`.
+Before opening a pull request, run `npm run check`. CI (GitHub Actions) runs the same steps (typecheck, lint, format check, tests, and build) on every pull request into `phase-3/mvp` and `main`.
 
 ### Project layout
 
