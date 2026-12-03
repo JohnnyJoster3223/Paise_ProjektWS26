@@ -12,6 +12,8 @@ _TBD: short tour of the codebase as built, following the four tiers (Presentatio
 
 Decisions that change or sharpen the Phase 2 architecture. Each entry gives the baseline, the change, and why.
 
+Append new entries at the end: the ADRs cite these section numbers, so existing numbers never change.
+
 ### 2.1 Importance level is optional
 
 - **Baseline:** `TaskRecord.importance` is required (`'LOW' | 'MEDIUM' | 'HIGH'`).
@@ -106,7 +108,7 @@ The baseline does not specify these interactions:
   - **shadcn/ui runtime packages:** `shadcn init` installs `radix-ui` (accessible primitives), `cn` (class merging, published by shadcn as the replacement for `clsx` + `tailwind-merge`), `class-variance-authority` (component variants), and `tw-animate-css` (animation utilities). They are part of shadcn/ui, not extra libraries. The Geist web font that `init` also adds was removed: it is outside the Phase 2 stack, and the system font stack is used instead.
   - **jsdom and Testing Library (dev only):** let the app-shell smoke test render React and click the view switch.
   - **fake-indexeddb (dev only):** an in-process IndexedDB so the Dexie adapter tests run under Node without a browser.
-- **Tier boundaries in lint:** per-folder `no-restricted-imports` blocks in `eslint.config.js`. The Domain Core (`src/domain/`) may import only from itself (relative paths or `@/domain/...`). The Presentation tier (`src/components/`) may not import `dexie` or `src/repositories/dexie/`. shadcn helpers live in `src/components/lib/` so `src/` holds only the four tiers.
+- **Tier boundaries in lint:** per-folder `no-restricted-imports` blocks in `eslint.config.js`. The Domain Core (`src/domain/`) may import only from itself (relative paths or `@/domain/...`). The Presentation tier (`src/components/`) may not import `dexie` or anything under `src/repositories/`. The Application tier (`src/application/`) may import the repository contracts and `PersistenceError`, but not `dexie`, the Dexie adapters, or the in-memory repositories. Tests in both tiers may use the in-memory repositories; only `src/main.tsx` wires in the Dexie adapters. shadcn helpers live in `src/components/lib/` so `src/` holds only the four tiers.
 - **Domain Core tests:** a separate lint block for `src/domain/**/*.test.ts` applies the same boundary but also allows `vitest`; production Domain Core files still may not import it.
 - **Single clock module:** `src/application/clock.ts` exports `systemClock`; `no-restricted-syntax` rejects `Date.now()`, `Date()` and argument-less `new Date()` everywhere else in `src/` (§2.7).
 - **Duration input:** required positive whole minutes, pre-filled with 30 so a title is all a user must type (FR-TM-01, FR-TM-05).
