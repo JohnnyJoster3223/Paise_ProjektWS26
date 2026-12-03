@@ -37,6 +37,17 @@ export class InMemoryDailyScheduleRepository implements DailyScheduleRepository 
     return schedule === undefined ? undefined : structuredClone(schedule);
   }
 
+  async getFromDate(date: string): Promise<DailyScheduleRecord[]> {
+    if (this.failReads) {
+      throw new PersistenceError('Simulated read failure.');
+    }
+    // `YYYY-MM-DD` strings sort like the dates they name.
+    return [...this.schedules.values()]
+      .filter((schedule) => schedule.date >= date)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((schedule) => structuredClone(schedule));
+  }
+
   async save(schedule: DailyScheduleRecord): Promise<void> {
     if (this.failWrites) {
       throw new PersistenceError('Simulated write failure.');

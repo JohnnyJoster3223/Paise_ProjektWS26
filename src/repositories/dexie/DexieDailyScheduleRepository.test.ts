@@ -72,6 +72,18 @@ describe('DexieDailyScheduleRepository', () => {
     expect(await repository.getByDate('2026-12-04')).toEqual(otherDate);
   });
 
+  it('reads the schedules from a date onward, the start date included, earliest first', async () => {
+    const repository = new DexieDailyScheduleRepository(freshDatabase().connect());
+    const dayBefore = storedSchedule('2026-12-02', 'a');
+    const start = storedSchedule('2026-12-03', 'b');
+    const later = storedSchedule('2026-12-10', 'c');
+    const nextYear = storedSchedule('2027-01-05', 'd');
+    for (const schedule of [nextYear, dayBefore, later, start]) await repository.save(schedule);
+
+    expect(await repository.getFromDate('2026-12-03')).toEqual([start, later, nextYear]);
+    expect(await repository.getFromDate('2027-01-06')).toEqual([]);
+  });
+
   it('reports storage failures as a PersistenceError', async () => {
     const db = freshDatabase().connect();
     const repository = new DexieDailyScheduleRepository(db);
@@ -81,5 +93,6 @@ describe('DexieDailyScheduleRepository', () => {
       PersistenceError,
     );
     await expect(repository.getByDate('2026-12-03')).rejects.toBeInstanceOf(PersistenceError);
+    await expect(repository.getFromDate('2026-12-03')).rejects.toBeInstanceOf(PersistenceError);
   });
 });

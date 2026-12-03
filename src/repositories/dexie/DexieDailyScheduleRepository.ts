@@ -15,6 +15,13 @@ export class DexieDailyScheduleRepository implements DailyScheduleRepository {
     return translateErrors('read the daily schedule', () => this.db.dailySchedules.get(date));
   }
 
+  async getFromDate(date: string): Promise<DailyScheduleRecord[]> {
+    // `date` is the primary key, so the range reads in date order.
+    return translateErrors('read the daily schedules', () =>
+      this.db.dailySchedules.where('date').aboveOrEqual(date).toArray(),
+    );
+  }
+
   async save(schedule: DailyScheduleRecord): Promise<void> {
     // `date` is the primary key, so `put` replaces the date's record in one write.
     await translateErrors('save the daily schedule', () => this.db.dailySchedules.put(schedule));
