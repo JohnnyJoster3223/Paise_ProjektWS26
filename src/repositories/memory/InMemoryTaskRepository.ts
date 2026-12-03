@@ -44,4 +44,11 @@ export class InMemoryTaskRepository implements TaskRepository {
     }
     this.tasks.set(task.id, structuredClone(task));
   }
+
+  async delete(id: string): Promise<void> {
+    if (this.failWrites) {
+      throw new PersistenceError('Simulated write failure.');
+    }
+    this.tasks.delete(id);
+  }
 }

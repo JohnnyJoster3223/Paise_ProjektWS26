@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TasksProvider } from '@/application/context/TasksProvider';
+import type { TaskRecord } from '@/domain/models/task';
 import { InMemoryTaskRepository } from '@/repositories/memory/InMemoryTaskRepository';
 import { TasksView } from './TasksView';
 
@@ -8,9 +9,9 @@ afterEach(cleanup);
 
 const clock = () => new Date('2026-12-03T09:00:00.000Z');
 
-function renderTasksView() {
+function renderTasksView(repository = new InMemoryTaskRepository()) {
   render(
-    <TasksProvider taskRepository={new InMemoryTaskRepository()} clock={clock}>
+    <TasksProvider taskRepository={repository} clock={clock}>
       <TasksView />
     </TasksProvider>,
   );
@@ -42,7 +43,7 @@ describe('TasksView: ranked list', () => {
     await addTask('Relax');
     await addTask('Overdue', { deadline: '2020-01-01', importance: 'HIGH' });
 
-    const items = within(screen.getByRole('list')).getAllByRole('listitem');
+    const items = taskItems();
     expect(items.map((item) => item.textContent)).toEqual([
       expect.stringContaining('Overdue'),
       expect.stringContaining('Relax'),
@@ -62,5 +63,123 @@ describe('TasksView: ranked list', () => {
       'High',
     ]);
     expect(select.value).toBe('');
+  });
+});
+
+const stored: TaskRecord = {
+  id: 'task-1',
+  title: 'Relax',
+  description: 'On the sofa',
+  durationMinutes: 45,
+  deadline: new Date(2026, 11, 10, 23, 59).toISOString(),
+  importance: 'LOW',
+  isCompleted: false,
+  createdAt: '2026-12-01T08:00:00.000Z',
+  updatedAt: '2026-12-01T08:00:00.000Z',
+};
+
+function taskItems() {
+  return within(screen.getByRole('list', { name: 'Your tasks' })).getAllByRole('listitem');
+}
+
+describe('TasksView: editing a task', () => {
+  it('opens the edit form with the current values and saves changes into the list', async () => {
+    renderTasksView(new InMemoryTaskRepository({ tasks: [stored] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Relax' }));
+
+    const form = within(screen.getByRole('form', { name: 'Edit task' }));
+    expect(form.getByLabelText('Title')).toHaveProperty('value', 'Relax');
+    expect(form.getByLabelText('Description (optional)')).toHaveProperty('value', 'On the sofa');
+    expect(form.getByLabelText('Estimated duration (minutes)')).toHaveProperty('value', '45');
+    expect(form.getByLabelText('Deadline (optional)')).toHaveProperty('value', '2026-12-10');
+    expect(form.getByLabelText('Importance')).toHaveProperty('value', 'LOW');
+
+    fireEvent.change(form.getByLabelText('Title'), { target: { value: 'Rest' } });
+    fireEvent.change(form.getByLabelText('Deadline (optional)'), { target: { value: '' } });
+    fireEvent.change(form.getByLabelText('Importance'), { target: { value: 'HIGH' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Edit task' })).toBeNull());
+    const [item] = taskItems();
+    expect(item.textContent).toContain('Rest');
+    expect(item.textContent).toContain('High importance');
+    expect(item.textContent).not.toContain('Deadline');
+  });
+
+  it('shows validation messages and keeps the form open', async () => {
+    renderTasksView(new InMemoryTaskRepository({ tasks: [stored] }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Relax' }));
+    const form = within(screen.getByRole('form', { name: 'Edit task' }));
+
+    fireEvent.change(form.getByLabelText('Title'), { target: { value: ' ' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+
+    expect(await form.findByText('Enter a title.')).toBeTruthy();
+  });
+
+  it('leaves the task unchanged when the edit is cancelled', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [stored] });
+    renderTasksView(repository);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Relax' }));
+    const form = within(screen.getByRole('form', { name: 'Edit task' }));
+
+    fireEvent.change(form.getByLabelText('Title'), { target: { value: 'Changed' } });
+    fireEvent.click(form.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('form', { name: 'Edit task' })).toBeNull();
+    expect(taskItems()[0].textContent).toContain('Relax');
+    expect(await repository.getAll()).toEqual([stored]);
+  });
+
+  it('shows an error and keeps the form and the saved task when saving fails', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [stored] });
+    renderTasksView(repository);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Relax' }));
+    const form = within(screen.getByRole('form', { name: 'Edit task' }));
+
+    repository.failWrites = true;
+    fireEvent.change(form.getByLabelText('Title'), { target: { value: 'Changed' } });
+    fireEvent.click(form.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/could not be saved/)).toBeTruthy();
+    expect(form.getByLabelText('Title')).toHaveProperty('value', 'Changed');
+    repository.failWrites = false;
+    expect(await repository.getAll()).toEqual([stored]);
+  });
+});
+
+describe('TasksView: deleting a task', () => {
+  it('keeps the task when the confirmation is cancelled', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [stored] });
+    renderTasksView(repository);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Relax' }));
+
+    expect(screen.getByText('Delete this task?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep task' }));
+
+    expect(screen.queryByText('Delete this task?')).toBeNull();
+    expect(taskItems()).toHaveLength(1);
+    expect(await repository.getAll()).toEqual([stored]);
+  });
+
+  it('removes the task once deletion is confirmed', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [stored] });
+    renderTasksView(repository);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Relax' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+
+    expect(await screen.findByText(/No tasks yet/)).toBeTruthy();
+    expect(await repository.getAll()).toEqual([]);
+  });
+
+  it('shows an error and keeps the task when deleting fails', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [stored] });
+    renderTasksView(repository);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Relax' }));
+    repository.failWrites = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Delete task' }));
+
+    expect(await screen.findByText(/could not be deleted/)).toBeTruthy();
+    expect(taskItems()[0].textContent).toContain('Relax');
   });
 });

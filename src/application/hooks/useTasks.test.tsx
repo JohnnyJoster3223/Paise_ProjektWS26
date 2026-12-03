@@ -262,3 +262,200 @@ describe('useTasks: storage failure (NFR-04)', () => {
     expect(result.current.tasks.map((task) => task.title)).toEqual(['Kept']);
   });
 });
+
+describe('useTasks: editing a task', () => {
+  it('saves valid changes, stamps them, and re-ranks immediately', async () => {
+    const other: TaskRecord = { ...savedTask, id: 'other', title: 'Other' };
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask, other] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let outcome: Awaited<ReturnType<typeof result.current.updateTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.updateTask('saved-1', {
+        title: ' Read chapter 4 ',
+        description: '',
+        durationMinutes: '90',
+        deadline: '2020-01-01',
+        importance: 'HIGH',
+      });
+    });
+
+    const expectedTask = {
+      id: 'saved-1',
+      title: 'Read chapter 4',
+      durationMinutes: 90,
+      deadline: expect.any(String),
+      importance: 'HIGH',
+      isCompleted: false,
+      createdAt: '2026-12-01T08:00:00.000Z',
+      updatedAt: '2026-12-03T09:00:00.000Z',
+    };
+    expect(outcome).toEqual({ status: 'saved', task: expectedTask });
+    expect(result.current.tasks).toEqual([expectedTask, other]);
+    expect(
+      result.current.rankedTasks.map((entry) => [entry.task.id, entry.priority.score]),
+    ).toEqual([
+      ['saved-1', 100],
+      ['other', 35],
+    ]);
+    expect(await repository.getAll()).toEqual([expectedTask, other]);
+  });
+
+  it('removes deadline and importance independently', async () => {
+    const repository = new InMemoryTaskRepository({
+      tasks: [{ ...savedTask, deadline: '2026-12-10T22:59:00.000Z', importance: 'LOW' }],
+    });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    await act(async () => {
+      await result.current.updateTask('saved-1', {
+        title: 'Read chapter 3',
+        description: '',
+        durationMinutes: '60',
+        deadline: '2026-12-10',
+        importance: '',
+      });
+    });
+    expect(result.current.tasks[0]).toHaveProperty('deadline');
+    expect(result.current.tasks[0]).not.toHaveProperty('importance');
+
+    await act(async () => {
+      await result.current.updateTask('saved-1', {
+        title: 'Read chapter 3',
+        description: '',
+        durationMinutes: '60',
+        deadline: '',
+        importance: 'HIGH',
+      });
+    });
+    expect(result.current.tasks[0]).not.toHaveProperty('deadline');
+    expect(result.current.tasks[0]).toHaveProperty('importance', 'HIGH');
+    expect(await repository.getAll()).toEqual(result.current.tasks);
+  });
+
+  it('rejects invalid changes with the creation messages and keeps the stored task', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let outcome: Awaited<ReturnType<typeof result.current.updateTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.updateTask('saved-1', {
+        title: '',
+        description: '',
+        durationMinutes: '0',
+      });
+    });
+
+    expect(outcome).toEqual({
+      status: 'invalid',
+      errors: {
+        title: 'Enter a title.',
+        durationMinutes: 'Enter a duration of at least 1 minute.',
+      },
+    });
+    expect(result.current.tasks).toEqual([savedTask]);
+    expect(await repository.getAll()).toEqual([savedTask]);
+  });
+
+  it('shows an error and keeps the last saved task when saving the edit fails', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    repository.failWrites = true;
+    let outcome: Awaited<ReturnType<typeof result.current.updateTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.updateTask('saved-1', {
+        title: 'Changed',
+        description: '',
+        durationMinutes: '30',
+      });
+    });
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(result.current.tasks).toEqual([savedTask]);
+    expect(result.current.error?.message).toMatch(/could not be saved/);
+    repository.failWrites = false;
+    expect(await repository.getAll()).toEqual([savedTask]);
+  });
+
+  it('refuses to edit a task it does not hold', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let outcome: Awaited<ReturnType<typeof result.current.updateTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.updateTask('missing', {
+        title: 'Ghost',
+        description: '',
+        durationMinutes: '30',
+      });
+    });
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(await repository.getAll()).toEqual([savedTask]);
+  });
+});
+
+describe('useTasks: deleting a task', () => {
+  it('removes the task from the list and from storage', async () => {
+    const other: TaskRecord = { ...savedTask, id: 'other', title: 'Other' };
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask, other] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let outcome: Awaited<ReturnType<typeof result.current.deleteTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.deleteTask('saved-1');
+    });
+
+    expect(outcome).toEqual({ status: 'deleted' });
+    expect(result.current.tasks).toEqual([other]);
+    expect(result.current.rankedTasks.map((entry) => entry.task.id)).toEqual(['other']);
+    expect(await repository.getAll()).toEqual([other]);
+  });
+
+  it('shows an error and keeps the task when deleting fails', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    repository.failWrites = true;
+    let outcome: Awaited<ReturnType<typeof result.current.deleteTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.deleteTask('saved-1');
+    });
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(result.current.tasks).toEqual([savedTask]);
+    expect(result.current.error?.message).toMatch(/could not be deleted/);
+    repository.failWrites = false;
+    expect(await repository.getAll()).toEqual([savedTask]);
+  });
+
+  it('refuses to edit or delete after a failed load', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask], failReads: true });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let deleted: Awaited<ReturnType<typeof result.current.deleteTask>> | undefined;
+    let updated: Awaited<ReturnType<typeof result.current.updateTask>> | undefined;
+    await act(async () => {
+      deleted = await result.current.deleteTask('saved-1');
+      updated = await result.current.updateTask('saved-1', {
+        title: 'Changed',
+        description: '',
+        durationMinutes: '30',
+      });
+    });
+
+    expect(deleted).toEqual({ status: 'failed' });
+    expect(updated).toEqual({ status: 'failed' });
+    repository.failReads = false;
+    expect(await repository.getAll()).toEqual([savedTask]);
+  });
+});

@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { TaskRecord } from '@/domain/models/task';
 import { rankTasks } from '@/domain/priority/calculatePriority';
+import { editTask } from '@/domain/tasks/editTask';
 import { newTask } from '@/domain/tasks/newTask';
 import { validateTaskInput, type TaskInput } from '@/domain/tasks/validateTaskInput';
 import type { TaskRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
-import { TasksContext, type CreateTaskResult, type UseTasksResult } from './TasksContext';
+import {
+  TasksContext,
+  type DeleteTaskResult,
+  type SaveTaskResult,
+  type UseTasksResult,
+} from './TasksContext';
 
 const LOAD_FAILED_MESSAGE = 'Your tasks could not be loaded. Reload the page to try again.';
 const SAVE_FAILED_MESSAGE =
   'The task could not be saved. Your previously saved tasks are unchanged; please try again.';
+const DELETE_FAILED_MESSAGE =
+  'The task could not be deleted. Your previously saved tasks are unchanged; please try again.';
 
 interface TasksProviderProps {
   taskRepository: TaskRepository;
@@ -54,7 +62,7 @@ export function TasksProvider({
   }, [taskRepository]);
 
   const createTask = useCallback(
-    async (input: TaskInput): Promise<CreateTaskResult> => {
+    async (input: TaskInput): Promise<SaveTaskResult> => {
       if (!isReady) {
         // Saving without the loaded tasks would show a list that hides them.
         return { status: 'failed' };
@@ -77,6 +85,48 @@ export function TasksProvider({
     [taskRepository, clock, isReady],
   );
 
+  const updateTask = useCallback(
+    async (id: string, input: TaskInput): Promise<SaveTaskResult> => {
+      const current = tasks.find((task) => task.id === id);
+      if (!isReady || current === undefined) {
+        return { status: 'failed' };
+      }
+      const validation = validateTaskInput(input);
+      if (!validation.ok) {
+        return { status: 'invalid', errors: validation.errors };
+      }
+      const task = editTask(current, validation.value, clock());
+      try {
+        await taskRepository.save(task);
+      } catch {
+        setError(new Error(SAVE_FAILED_MESSAGE));
+        return { status: 'failed' };
+      }
+      setTasks((latest) => latest.map((existing) => (existing.id === id ? task : existing)));
+      setError(null);
+      return { status: 'saved', task };
+    },
+    [taskRepository, clock, isReady, tasks],
+  );
+
+  const deleteTask = useCallback(
+    async (id: string): Promise<DeleteTaskResult> => {
+      if (!isReady) {
+        return { status: 'failed' };
+      }
+      try {
+        await taskRepository.delete(id);
+      } catch {
+        setError(new Error(DELETE_FAILED_MESSAGE));
+        return { status: 'failed' };
+      }
+      setTasks((latest) => latest.filter((task) => task.id !== id));
+      setError(null);
+      return { status: 'deleted' };
+    },
+    [taskRepository, isReady],
+  );
+
   const dismissError = useCallback(() => setError(null), []);
 
   // Ranked at the provider's clock whenever the tasks change, so a deadline
@@ -84,8 +134,28 @@ export function TasksProvider({
   const rankedTasks = useMemo(() => rankTasks(tasks, clock()), [tasks, clock]);
 
   const state = useMemo<UseTasksResult>(
-    () => ({ tasks, rankedTasks, isLoading, isReady, error, createTask, dismissError }),
-    [tasks, rankedTasks, isLoading, isReady, error, createTask, dismissError],
+    () => ({
+      tasks,
+      rankedTasks,
+      isLoading,
+      isReady,
+      error,
+      createTask,
+      updateTask,
+      deleteTask,
+      dismissError,
+    }),
+    [
+      tasks,
+      rankedTasks,
+      isLoading,
+      isReady,
+      error,
+      createTask,
+      updateTask,
+      deleteTask,
+      dismissError,
+    ],
   );
 
   return <TasksContext value={state}>{children}</TasksContext>;
