@@ -25,8 +25,8 @@ export class InMemoryAvailabilityWindowRepository implements AvailabilityWindowR
   constructor(options: InMemoryAvailabilityWindowRepositoryOptions = {}) {
     this.failReads = options.failReads ?? false;
     this.failWrites = options.failWrites ?? false;
-    for (const window of options.windows ?? []) {
-      this.windows.set(window.id, structuredClone(window));
+    for (const availabilityWindow of options.windows ?? []) {
+      this.windows.set(availabilityWindow.id, structuredClone(availabilityWindow));
     }
   }
 
@@ -35,16 +35,16 @@ export class InMemoryAvailabilityWindowRepository implements AvailabilityWindowR
       throw new PersistenceError('Simulated read failure.');
     }
     return [...this.windows.values()]
-      .filter((window) => window.date === date)
+      .filter((availabilityWindow) => availabilityWindow.date === date)
       .sort(compareWindowsByStart)
-      .map((window) => structuredClone(window));
+      .map((availabilityWindow) => structuredClone(availabilityWindow));
   }
 
-  async save(window: AvailabilityWindowRecord): Promise<void> {
+  async save(availabilityWindow: AvailabilityWindowRecord): Promise<void> {
     if (this.failWrites) {
       throw new PersistenceError('Simulated write failure.');
     }
-    this.windows.set(window.id, structuredClone(window));
+    this.windows.set(availabilityWindow.id, structuredClone(availabilityWindow));
   }
 
   async delete(id: string): Promise<void> {

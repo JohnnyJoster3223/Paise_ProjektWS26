@@ -118,9 +118,11 @@ describe('useAvailabilityWindows: adding a window', () => {
       await result.current.addWindow({ startTime: '13:00', endTime: '14:00' });
     });
 
-    expect(result.current.windows.map((window) => `${window.startTime}-${window.endTime}`)).toEqual(
-      ['09:00-12:00', '11:00-13:00', '13:00-14:00'],
-    );
+    expect(result.current.windows.map((entry) => `${entry.startTime}-${entry.endTime}`)).toEqual([
+      '09:00-12:00',
+      '11:00-13:00',
+      '13:00-14:00',
+    ]);
     expect(await repository.getByDate('2026-12-03')).toHaveLength(3);
   });
 
@@ -161,7 +163,7 @@ describe('useAvailabilityWindows: adding a window', () => {
     act(() => reloaded.result.current.selectDate('2026-12-24'));
     await waitFor(() => expect(reloaded.result.current.isReady).toBe(true));
     expect(
-      reloaded.result.current.windows.map((window) => [window.startTime, window.endTime]),
+      reloaded.result.current.windows.map((entry) => [entry.startTime, entry.endTime]),
     ).toEqual([['10:00', '11:00']]);
   });
 });

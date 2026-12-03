@@ -79,11 +79,11 @@ export function PlanView() {
           )
         ) : (
           <ul aria-label="Availability windows" className="space-y-2">
-            {windows.map((window) => {
-              const label = `${window.startTime}–${window.endTime}`;
+            {windows.map((availabilityWindow) => {
+              const label = `${availabilityWindow.startTime}–${availabilityWindow.endTime}`;
               return (
                 <li
-                  key={window.id}
+                  key={availabilityWindow.id}
                   className="flex items-center justify-between rounded-md border px-3 py-2"
                 >
                   <span className="flex items-center gap-2 tabular-nums">
@@ -95,7 +95,7 @@ export function PlanView() {
                     size="icon-sm"
                     aria-label={`Remove window ${label}`}
                     disabled={!isReady || removingId !== null}
-                    onClick={() => remove(window.id)}
+                    onClick={() => remove(availabilityWindow.id)}
                   >
                     <Trash2 aria-hidden="true" />
                   </Button>

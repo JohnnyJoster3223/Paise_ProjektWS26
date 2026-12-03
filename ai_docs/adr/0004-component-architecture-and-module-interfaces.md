@@ -232,7 +232,7 @@ export type RemoveWindowResult =
   | { status: 'failed' };
 
 export interface UseAvailabilityWindowsResult {
-  selectedDate: string; // "YYYY-MM-DD", starts on the provider clock's today
+  selectedDate: CalendarDate; // "YYYY-MM-DD", starts on the provider clock's today
   selectDate: (date: string) => void; // ignores text that is not a calendar date
   windows: AvailabilityWindowRecord[]; // the selected date's, earliest start first
   isLoading: boolean;

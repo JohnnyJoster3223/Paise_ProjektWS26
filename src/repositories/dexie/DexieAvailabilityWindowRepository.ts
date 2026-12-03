@@ -19,9 +19,9 @@ export class DexieAvailabilityWindowRepository implements AvailabilityWindowRepo
     return windows.sort(compareWindowsByStart);
   }
 
-  async save(window: AvailabilityWindowRecord): Promise<void> {
+  async save(availabilityWindow: AvailabilityWindowRecord): Promise<void> {
     await translateErrors('save the availability window', () =>
-      this.db.availabilityWindows.put(window),
+      this.db.availabilityWindows.put(availabilityWindow),
     );
   }
 

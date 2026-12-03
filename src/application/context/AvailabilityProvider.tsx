@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { compareWindowsByStart } from '@/domain/availability/compareWindowsByStart';
+import { newAvailabilityWindow } from '@/domain/availability/newAvailabilityWindow';
 import { validateWindowInput, type WindowInput } from '@/domain/availability/validateWindowInput';
 import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
 import { isCalendarDate, toCalendarDate, type CalendarDate } from '@/domain/time/calendarDate';
@@ -95,25 +96,21 @@ export function AvailabilityProvider({
       if (!validation.ok) {
         return { status: 'invalid', errors: validation.errors };
       }
-      const window: AvailabilityWindowRecord = {
-        id: crypto.randomUUID(),
-        date: selectedDate,
-        ...validation.value,
-      };
+      const added = newAvailabilityWindow(validation.value, crypto.randomUUID(), selectedDate);
       try {
-        await windowRepository.save(window);
+        await windowRepository.save(added);
       } catch {
         setError(new Error(SAVE_FAILED_MESSAGE));
         return { status: 'failed' };
       }
       // The user may have picked another date while storage answered.
       setDay((current) =>
-        current.date === window.date
-          ? { ...current, windows: [...current.windows, window].sort(compareWindowsByStart) }
+        current.date === added.date
+          ? { ...current, windows: [...current.windows, added].sort(compareWindowsByStart) }
           : current,
       );
       setError(null);
-      return { status: 'saved', window };
+      return { status: 'saved', window: added };
     },
     [windowRepository, selectedDate, isReady],
   );
@@ -131,7 +128,7 @@ export function AvailabilityProvider({
       }
       setDay((current) => ({
         ...current,
-        windows: current.windows.filter((window) => window.id !== id),
+        windows: current.windows.filter((existing) => existing.id !== id),
       }));
       setError(null);
       return { status: 'removed' };

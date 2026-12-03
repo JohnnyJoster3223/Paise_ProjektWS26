@@ -22,7 +22,7 @@ export interface AvailabilityWindowRepository {
   /** The windows on this calendar date (`YYYY-MM-DD`), earliest start first. */
   getByDate(date: string): Promise<AvailabilityWindowRecord[]>;
   /** Inserts the window, or replaces the stored window with the same id. */
-  save(window: AvailabilityWindowRecord): Promise<void>;
+  save(availabilityWindow: AvailabilityWindowRecord): Promise<void>;
   /** Removes the window with this id; an unknown id is not an error. */
   delete(id: string): Promise<void>;
 }

@@ -64,7 +64,7 @@ The baseline does not specify these interactions:
 
 - **Baseline:** domain functions take an explicit `now: Date` (ADR-0003). The application layer is not specified.
 - **Change:** the state providers take a `clock: () => Date` that defaults to the system clock. Hooks read time only through it.
-- **Why:** application-layer tests pass a fixed clock instead of faking timers. Only the provider default and the date picker's "today" know the real time.
+- **Why:** application-layer tests pass a fixed clock instead of faking timers. Only the providers' default clock knows the real time. The date picker's "today" comes from the availability provider's clock (§2.15).
 
 ### 2.8 Deployment deferred
 
@@ -147,7 +147,7 @@ The baseline does not specify these interactions:
 - **UI language and formats:** English UI, 24-hour `HH:mm` times, dates in the browser's locale format.
 - **Dependency policy:** runtime dependencies are limited to the Phase 2 stack (React, Dexie, Tailwind CSS, shadcn/ui components as needed, Lucide). Any other dependency needs a stated justification in its PR. No router, form, date, state, or UUID library (`crypto.randomUUID()` is built in).
 - **Database schema version 1:** declares all three object stores of ADR-0002 at once (`tasks`, `availabilityWindows`, `dailySchedules`), so later tickets add typed tables without a schema upgrade. Database name `SmartTaskManagerDB`; tests pass their own name.
-- **Persistence errors:** the Dexie adapters wrap every storage exception in a `PersistenceError` (original kept as `cause`). The tasks provider turns a failure into a user-facing `error` message shown in an inline alert above the task form; no toast library is added.
+- **Persistence errors:** the Dexie adapters wrap every storage exception in a `PersistenceError` (original kept as `cause`). Each provider turns a failure into a user-facing `error` message, shown in an inline alert at the top of its view (Tasks or Plan); no toast library is added.
 - **Task order before ranking:** until priority ranking lands (MVP 03), `TaskRepository.getAll()` returns tasks oldest first and new tasks are appended.
 - **Composition root:** `src/main.tsx` is the only place that creates the Dexie database and passes the repositories to the providers. The in-memory repositories (`src/repositories/memory/`) exist for tests and can be switched to fail reads or writes.
 - **Configuration:** the app has no credentials. Any configuration (such as a deployment base path) comes from Vite environment variables, never from hard-coded values.
