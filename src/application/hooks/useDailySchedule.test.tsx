@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
 import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
+import { findScheduleViolations } from '@/domain/scheduling/findScheduleViolations';
 import type { TaskRecord } from '@/domain/models/task';
 import { InMemoryAvailabilityWindowRepository } from '@/repositories/memory/InMemoryAvailabilityWindowRepository';
 import { InMemoryDailyScheduleRepository } from '@/repositories/memory/InMemoryDailyScheduleRepository';
@@ -79,6 +80,32 @@ async function renderReady(repositories: Repositories) {
   return rendered;
 }
 
+type Rendered = Awaited<ReturnType<typeof renderReady>>['result']['current'];
+
+/** The schedule on screen keeps the invariants (FR-DP-05); checked after every generation. */
+function expectInvariants({ schedule, tasks, availability }: Rendered) {
+  const shown: DailyScheduleRecord = {
+    date: availability.selectedDate,
+    generatedAt: '',
+    scheduledTasks: schedule.scheduledItems.map((item) => ({
+      taskId: item.task.id,
+      startTime: item.startTime,
+      endTime: item.endTime,
+    })),
+  };
+  expect(findScheduleViolations(shown, tasks.tasks, availability.windows)).toEqual([]);
+}
+
+/** Generates and checks the invariants of what was produced. */
+async function generateChecked(result: { current: Rendered }) {
+  let outcome: Awaited<ReturnType<Rendered['schedule']['generate']>> | undefined;
+  await act(async () => {
+    outcome = await result.current.schedule.generate();
+  });
+  expectInvariants(result.current);
+  return outcome;
+}
+
 /** `id start-end` for each scheduled item, to read the schedule at a glance. */
 function describeScheduled(schedule: ReturnType<typeof useDailySchedule>) {
   return schedule.scheduledItems.map((item) => `${item.task.id} ${item.startTime}-${item.endTime}`);
@@ -114,10 +141,7 @@ describe('useDailySchedule: generating', () => {
       schedules,
     });
 
-    let outcome: Awaited<ReturnType<typeof result.current.schedule.generate>> | undefined;
-    await act(async () => {
-      outcome = await result.current.schedule.generate();
-    });
+    const outcome = await generateChecked(result);
 
     expect(outcome).toEqual({ status: 'generated' });
     expect(result.current.schedule.hasSchedule).toBe(true);
@@ -144,9 +168,7 @@ describe('useDailySchedule: generating', () => {
       windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
     });
 
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
 
     expect(describeScheduled(result.current.schedule)).toEqual(['fits 09:00-10:00']);
     expect(describeUnscheduled(result.current.schedule)).toEqual([
@@ -159,9 +181,7 @@ describe('useDailySchedule: generating', () => {
       tasks: new InMemoryTaskRepository({ tasks: [task('a', 30)] }),
     });
 
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
 
     expect(result.current.schedule.hasSchedule).toBe(true);
     expect(result.current.schedule.scheduledItems).toEqual([]);
@@ -174,10 +194,7 @@ describe('useDailySchedule: generating', () => {
       windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
     });
 
-    let outcome: Awaited<ReturnType<typeof result.current.schedule.generate>> | undefined;
-    await act(async () => {
-      outcome = await result.current.schedule.generate();
-    });
+    const outcome = await generateChecked(result);
 
     expect(outcome).toEqual({ status: 'failed' });
     expect(result.current.schedule.hasSchedule).toBe(false);
@@ -192,9 +209,7 @@ describe('useDailySchedule: regenerating', () => {
       windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
       schedules,
     });
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
     expect(describeScheduled(result.current.schedule)).toEqual(['old 09:00-10:00']);
 
     await act(async () => {
@@ -206,9 +221,7 @@ describe('useDailySchedule: regenerating', () => {
         importance: 'HIGH',
       });
     });
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
 
     expect(describeScheduled(result.current.schedule)).toEqual([
       expect.stringMatching(/^[0-9a-f-]{36} 09:00-09:45$/),
@@ -228,16 +241,12 @@ describe('useDailySchedule: regenerating', () => {
       }),
       windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
     });
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
     await act(async () => {
       await result.current.tasks.completeTask('first');
     });
 
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
 
     expect(describeScheduled(result.current.schedule)).toEqual(['second 09:00-10:00']);
   });
@@ -254,9 +263,7 @@ describe('useDailySchedule: completing from the schedule', () => {
       }),
       windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
     });
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
     const completedStates = () =>
       result.current.schedule.scheduledItems.map((item) => item.task.isCompleted);
     expect(completedStates()).toEqual([false, false]);
@@ -288,9 +295,7 @@ describe('useDailySchedule: persistence', () => {
       schedules,
     };
     const first = await renderReady(repositories);
-    await act(async () => {
-      await first.result.current.schedule.generate();
-    });
+    await generateChecked(first.result);
     first.unmount();
 
     const { result } = await renderReady(repositories);
@@ -309,9 +314,7 @@ describe('useDailySchedule: persistence', () => {
       windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
       schedules,
     });
-    await act(async () => {
-      await result.current.schedule.generate();
-    });
+    await generateChecked(result);
     const savedBefore = await schedules.getByDate('2026-12-03');
     await act(async () => {
       await result.current.tasks.createTask({
@@ -324,10 +327,7 @@ describe('useDailySchedule: persistence', () => {
     });
 
     schedules.failWrites = true;
-    let outcome: Awaited<ReturnType<typeof result.current.schedule.generate>> | undefined;
-    await act(async () => {
-      outcome = await result.current.schedule.generate();
-    });
+    const outcome = await generateChecked(result);
 
     expect(outcome).toEqual({ status: 'failed' });
     expect(result.current.schedule.error?.message).toMatch(/could not be saved/);
@@ -353,6 +353,26 @@ describe('useDailySchedule: persistence', () => {
       outcome = await result.current.schedule.generate();
     });
     expect(outcome).toEqual({ status: 'failed' });
+  });
+});
+
+describe('useDailySchedule: when the tasks could not be read', () => {
+  it('shows no scheduled tasks rather than a schedule that looks empty', async () => {
+    const stored: DailyScheduleRecord = {
+      date: '2026-12-03',
+      generatedAt: '2026-12-03T08:00:00.000Z',
+      scheduledTasks: [{ taskId: 'a', startTime: '09:00', endTime: '10:00' }],
+    };
+    const { result } = await renderReady({
+      tasks: new InMemoryTaskRepository({ tasks: [task('a', 60)], failReads: true }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows: [morning] }),
+      schedules: new InMemoryDailyScheduleRepository({ schedules: [stored] }),
+    });
+
+    expect(result.current.tasks.isReady).toBe(false);
+    expect(result.current.schedule.hasSchedule).toBe(true);
+    expect(result.current.schedule.scheduledItems).toEqual([]);
+    expect(result.current.schedule.unscheduledItems).toEqual([]);
   });
 });
 

@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AvailabilityWindowRecord } from '../models/availabilityWindow';
 import type { TaskRecord } from '../models/task';
 import { generateDailySchedule, type ScheduleResult } from './generateDailySchedule';
-import { normalizeWindows } from './normalizeWindows';
-import { toMinutes } from './timeOfDay';
+import { findScheduleViolations } from './findScheduleViolations';
 
 // 09:00 local time on 3 December 2026.
 const now = new Date(2026, 11, 3, 9, 0);
@@ -29,51 +28,10 @@ function window(startTime: string, endTime: string, id = `${startTime}-${endTime
   return { id, date, startTime, endTime } satisfies AvailabilityWindowRecord;
 }
 
-/** The invariants every produced schedule must keep (FR-DP-05), whatever the input. */
-function expectInvariants(
-  result: ScheduleResult,
-  tasks: TaskRecord[],
-  windows: AvailabilityWindowRecord[],
-) {
-  const allocations = result.schedule.scheduledTasks;
-  const intervals = normalizeWindows(windows);
-
-  // No overlaps, and chronological order.
-  allocations.forEach((allocation, index) => {
-    expect(toMinutes(allocation.endTime)).toBeGreaterThan(toMinutes(allocation.startTime));
-    if (index > 0) {
-      expect(toMinutes(allocation.startTime)).toBeGreaterThanOrEqual(
-        toMinutes(allocations[index - 1].endTime),
-      );
-    }
-  });
-
-  for (const allocation of allocations) {
-    const placed = tasks.find((candidate) => candidate.id === allocation.taskId);
-    expect(placed, `allocation for unknown task ${allocation.taskId}`).toBeDefined();
-    // Every allocation lies inside one window.
-    expect(
-      intervals.some(
-        (interval) =>
-          interval.start <= toMinutes(allocation.startTime) &&
-          toMinutes(allocation.endTime) <= interval.end,
-      ),
-      `${allocation.taskId} lies inside a window`,
-    ).toBe(true);
-    // One whole block per task: its full duration, never split.
-    expect(toMinutes(allocation.endTime) - toMinutes(allocation.startTime)).toBe(
-      placed!.durationMinutes,
-    );
-    // No completed tasks.
-    expect(placed!.isCompleted).toBe(false);
-  }
-  const placedIds = allocations.map((allocation) => allocation.taskId);
-  expect(new Set(placedIds).size).toBe(placedIds.length);
-}
-
 function schedule(tasks: TaskRecord[], windows: AvailabilityWindowRecord[]) {
   const result = generateDailySchedule(tasks, windows, date, now);
-  expectInvariants(result, tasks, windows);
+  // The invariants every produced schedule keeps (FR-DP-05), whatever the input.
+  expect(findScheduleViolations(result.schedule, tasks, windows)).toEqual([]);
   return result;
 }
 

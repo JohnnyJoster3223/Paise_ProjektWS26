@@ -101,25 +101,27 @@ export function DailyScheduleProvider({
 
   const dismissError = useCallback(() => setFailure(null), []);
 
+  const tasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
+
   const scheduledItems = useMemo<ScheduledItem[]>(() => {
-    const byId = new Map(tasks.map((task) => [task.id, task]));
+    // Until the tasks are read, every block would look like one of a deleted task.
+    if (!tasksReady) return [];
     return (schedule?.scheduledTasks ?? []).flatMap((allocation) => {
-      const task = byId.get(allocation.taskId);
+      const task = tasksById.get(allocation.taskId);
       return task === undefined
         ? []
         : [{ task, startTime: allocation.startTime, endTime: allocation.endTime }];
     });
-  }, [schedule, tasks]);
+  }, [schedule, tasksById, tasksReady]);
 
   const unscheduledItems = useMemo<UnscheduledItem[]>(() => {
     // Without a schedule nothing "did not fit"; without every input the reason would be a guess.
     if (schedule === undefined || !tasksReady || !windowsReady) return [];
-    const byId = new Map(tasks.map((task) => [task.id, task]));
     const scheduledIds = new Set(schedule.scheduledTasks.map((allocation) => allocation.taskId));
     return findUnscheduledTasks(tasks, scheduledIds, windows, clock()).map(
-      ({ taskId, reason }) => ({ task: byId.get(taskId)!, reason }),
+      ({ taskId, reason }) => ({ task: tasksById.get(taskId)!, reason }),
     );
-  }, [schedule, tasks, windows, tasksReady, windowsReady, clock]);
+  }, [schedule, tasks, tasksById, windows, tasksReady, windowsReady, clock]);
 
   const state = useMemo<UseDailyScheduleResult>(
     () => ({

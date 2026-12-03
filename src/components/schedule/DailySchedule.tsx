@@ -87,7 +87,7 @@ export function DailySchedule() {
       {schedule.error && <ErrorAlert error={schedule.error} onDismiss={schedule.dismissError} />}
       {tasks.error && <ErrorAlert error={tasks.error} onDismiss={tasks.dismissError} />}
 
-      {schedule.isLoading ? (
+      {schedule.isLoading || tasks.isLoading ? (
         <p role="status" className="flex items-center gap-2 text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
           Loading schedule…
@@ -95,6 +95,10 @@ export function DailySchedule() {
       ) : !schedule.isReady ? (
         <p className="text-muted-foreground">
           The schedule is not shown because it could not be loaded.
+        </p>
+      ) : !tasks.isReady ? (
+        <p className="text-muted-foreground">
+          The schedule is not shown because your tasks could not be loaded.
         </p>
       ) : !schedule.hasSchedule ? (
         <p className="text-muted-foreground">
