@@ -459,3 +459,111 @@ describe('useTasks: deleting a task', () => {
     expect(await repository.getAll()).toEqual([savedTask]);
   });
 });
+
+describe('useTasks: completing a task', () => {
+  it('marks the task completed, drops it from the ranking and keeps it after a reload', async () => {
+    const other: TaskRecord = { ...savedTask, id: 'other', title: 'Other' };
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask, other] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let outcome: Awaited<ReturnType<typeof result.current.completeTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.completeTask('saved-1');
+    });
+
+    const completed: TaskRecord = {
+      ...savedTask,
+      isCompleted: true,
+      updatedAt: '2026-12-03T09:00:00.000Z',
+    };
+    expect(outcome).toEqual({ status: 'saved', task: completed });
+    expect(result.current.tasks).toEqual([completed, other]);
+    expect(result.current.rankedTasks.map((entry) => entry.task.id)).toEqual(['other']);
+    expect(result.current.completedTasks).toEqual([completed]);
+
+    const reloaded = renderUseTasks(repository);
+    await waitFor(() => expect(reloaded.result.current.isLoading).toBe(false));
+    expect(reloaded.result.current.tasks).toEqual([completed, other]);
+  });
+});
+
+describe('useTasks: marking a completed task unfinished again', () => {
+  it('returns the task to the ranking and saves it', async () => {
+    const completed: TaskRecord = { ...savedTask, isCompleted: true };
+    const repository = new InMemoryTaskRepository({ tasks: [completed] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.rankedTasks).toEqual([]);
+
+    await act(async () => {
+      await result.current.markTaskUnfinished('saved-1');
+    });
+
+    const reopened: TaskRecord = { ...savedTask, updatedAt: '2026-12-03T09:00:00.000Z' };
+    expect(result.current.tasks).toEqual([reopened]);
+    expect(result.current.rankedTasks.map((entry) => entry.task.id)).toEqual(['saved-1']);
+    expect(result.current.completedTasks).toEqual([]);
+    expect(await repository.getAll()).toEqual([reopened]);
+  });
+});
+
+describe('useTasks: completion storage failure (NFR-04)', () => {
+  it('keeps the previous completion state and shows an error when saving fails', async () => {
+    const completed: TaskRecord = { ...savedTask, id: 'done', title: 'Done', isCompleted: true };
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask, completed] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    repository.failWrites = true;
+    let completing: Awaited<ReturnType<typeof result.current.completeTask>> | undefined;
+    let reopening: Awaited<ReturnType<typeof result.current.markTaskUnfinished>> | undefined;
+    await act(async () => {
+      completing = await result.current.completeTask('saved-1');
+      reopening = await result.current.markTaskUnfinished('done');
+    });
+
+    expect(completing).toEqual({ status: 'failed' });
+    expect(reopening).toEqual({ status: 'failed' });
+    expect(result.current.tasks).toEqual([savedTask, completed]);
+    expect(result.current.rankedTasks.map((entry) => entry.task.id)).toEqual(['saved-1']);
+    expect(result.current.error?.message).toMatch(/could not be saved/);
+    repository.failWrites = false;
+    expect(await repository.getAll()).toEqual([savedTask, completed]);
+  });
+
+  it('refuses to change completion after a failed load', async () => {
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask], failReads: true });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let outcome: Awaited<ReturnType<typeof result.current.completeTask>> | undefined;
+    await act(async () => {
+      outcome = await result.current.completeTask('saved-1');
+    });
+
+    expect(outcome).toEqual({ status: 'failed' });
+    repository.failReads = false;
+    expect(await repository.getAll()).toEqual([savedTask]);
+  });
+});
+
+describe('useTasks: completion that is already in place', () => {
+  it('leaves a task untouched when it already has the requested state', async () => {
+    const completed: TaskRecord = { ...savedTask, id: 'done', title: 'Done', isCompleted: true };
+    const repository = new InMemoryTaskRepository({ tasks: [savedTask, completed] });
+    const { result } = renderUseTasks(repository);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let completing: Awaited<ReturnType<typeof result.current.completeTask>> | undefined;
+    let reopening: Awaited<ReturnType<typeof result.current.markTaskUnfinished>> | undefined;
+    await act(async () => {
+      completing = await result.current.completeTask('done');
+      reopening = await result.current.markTaskUnfinished('saved-1');
+    });
+
+    expect(completing).toEqual({ status: 'saved', task: completed });
+    expect(reopening).toEqual({ status: 'saved', task: savedTask });
+    expect(await repository.getAll()).toEqual([savedTask, completed]);
+  });
+});
