@@ -3,6 +3,7 @@ import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import type { TaskRecord } from '@/domain/models/task';
 import { InMemoryPlanStorage } from '@/repositories/memory/InMemoryPlanStorage';
 import { createPlan, type Plan } from '.';
+import { readStored } from './planTestKit';
 
 const fixedClock = () => new Date('2026-12-03T09:00:00.000Z');
 
@@ -67,8 +68,9 @@ describe('Plan: start-up load', () => {
     expect(error?.message).toMatch(/could not be loaded.*reload the page/i);
   });
 
-  it('refuses every task operation before the load succeeds, storing nothing', async () => {
-    const storage = new InMemoryPlanStorage({ tasks: [savedTask], failReads: true });
+  it('refuses every operation before the load succeeds, storing nothing', async () => {
+    const before = { tasks: [savedTask], windows: [savedWindow], schedules: [savedSchedule] };
+    const storage = new InMemoryPlanStorage({ ...before, failReads: true });
     const plan = createPlan({ storage, clock: fixedClock });
     await settled(plan);
     storage.failReads = false;
@@ -79,10 +81,13 @@ describe('Plan: start-up load', () => {
       plan.deleteTask('saved-1'),
       plan.completeTask('saved-1'),
       plan.markTaskUnfinished('saved-1'),
+      plan.addWindow({ date: '2026-12-03', startTime: '13:00', endTime: '14:00' }),
+      plan.removeWindow('w-1'),
+      plan.generate('2026-12-03'),
     ]);
 
-    expect(outcomes).toEqual(Array(5).fill({ status: 'failed' }));
-    expect(await storage.transaction(({ tasks }) => tasks.getAll(), 'read')).toEqual([savedTask]);
+    expect(outcomes).toEqual(Array(8).fill({ status: 'failed' }));
+    expect(await readStored(storage)).toEqual(before);
   });
 
   it('refuses operations called while the load is still running', async () => {

@@ -2,14 +2,16 @@ import type { PlanStorage } from '@/repositories/planStorage';
 import type { Clock } from '../clock';
 import { MESSAGES } from './outcomes';
 import { createPlanState, type PlanSnapshot } from './planState';
+import { scheduleOperations, type ScheduleOperations } from './scheduleOperations';
 import { taskOperations, type TaskOperations } from './taskOperations';
+import { windowOperations, type WindowOperations } from './windowOperations';
 
 /**
  * The Plan module: owns every task, availability window and daily schedule
  * and every write to them. Each write runs as one storage transaction, and
  * the held records change only once it commits (NFR-04).
  */
-export interface Plan extends TaskOperations {
+export interface Plan extends TaskOperations, WindowOperations, ScheduleOperations {
   /** The current snapshot; a new object after every change. */
   getSnapshot(): PlanSnapshot;
   /** Calls `listener` after every change; returns the unsubscribe function. */
@@ -43,5 +45,7 @@ export function createPlan({ storage, clock }: PlanOptions): Plan {
     subscribe: state.subscribe,
     dismissError: state.dismissError,
     ...taskOperations({ storage, clock, state }),
+    ...windowOperations({ storage, clock, state }),
+    ...scheduleOperations({ storage, clock, state }),
   };
 }
