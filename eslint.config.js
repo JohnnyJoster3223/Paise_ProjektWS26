@@ -144,7 +144,7 @@ export default defineConfig([
           {
             regex: '(^|/)repositories/memory(/|$)',
             message:
-              'The in-memory repositories are for tests; the Application tier uses the contracts in repositories/interfaces.',
+              'The in-memory repositories are for tests; the Application tier uses the contract in repositories/planStorage.',
           },
         ]),
       ],
