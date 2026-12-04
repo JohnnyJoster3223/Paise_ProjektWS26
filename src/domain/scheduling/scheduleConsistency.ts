@@ -6,8 +6,8 @@ import { toMinutes } from './timeOfDay';
 
 // Consistency rules for daily schedules when a task or window changes
 // (docs/implementation.md §2.6, §2.17). Each returns only the schedules that
-// change, as new records. The repository runs the rule inside the task or
-// window change's transaction and stores the result with it (ADR-0002,
+// change, as new records. The Plan module runs the rule inside the task or
+// window change's unit of work and stores the result with it (ADR-0002,
 // Decision 7).
 
 /** The schedules that held the task, without its allocation (FR-TM-03). */
