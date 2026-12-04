@@ -613,3 +613,256 @@ describe('useDailySchedule: planning today', () => {
     expect(nextId()).toBe('first');
   });
 });
+
+describe('useDailySchedule: keeping plans consistent with tasks and windows', () => {
+  const afternoon = window('afternoon', '2026-12-03', '14:00', '17:00');
+
+  function storedSchedule(
+    date: string,
+    ...blocks: [taskId: string, startTime: string, endTime: string][]
+  ): DailyScheduleRecord {
+    return {
+      date,
+      generatedAt: '2026-12-02T18:00:00.000Z',
+      scheduledTasks: blocks.map(([taskId, startTime, endTime]) => ({
+        taskId,
+        startTime,
+        endTime,
+      })),
+    };
+  }
+
+  /** Repositories sharing one store, so task and window changes update schedules atomically. */
+  function linkedRepositories(
+    tasks: TaskRecord[],
+    windows: AvailabilityWindowRecord[],
+    stored: DailyScheduleRecord[],
+  ) {
+    const schedules = new InMemoryDailyScheduleRepository({ schedules: stored });
+    return {
+      tasks: new InMemoryTaskRepository({ tasks, scheduleRepository: schedules }),
+      windows: new InMemoryAvailabilityWindowRepository({ windows, scheduleRepository: schedules }),
+      schedules,
+    };
+  }
+
+  const today = storedSchedule('2026-12-03', ['a', '09:00', '10:00'], ['b', '14:00', '14:30']);
+  const tomorrow = storedSchedule('2026-12-04', ['a', '09:00', '10:00']);
+
+  it('removes a deleted task from the shown schedule and from every stored schedule', async () => {
+    const repositories = linkedRepositories(
+      [task('a', 60), task('b', 30)],
+      [morning, afternoon],
+      [today, tomorrow],
+    );
+    const { result } = await renderReady(repositories);
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-10:00', 'b 14:00-14:30']);
+
+    let outcome: Awaited<ReturnType<Rendered['tasks']['deleteTask']>> | undefined;
+    await act(async () => {
+      outcome = await result.current.tasks.deleteTask('a');
+    });
+
+    expect(outcome).toEqual({ status: 'deleted' });
+    expect(describeScheduled(result.current.schedule)).toEqual(['b 14:00-14:30']);
+    expectInvariants(result.current);
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(
+      storedSchedule('2026-12-03', ['b', '14:00', '14:30']),
+    );
+    expect(await repositories.schedules.getByDate('2026-12-04')).toEqual(
+      storedSchedule('2026-12-04'),
+    );
+  });
+
+  it('removes both tasks from the stored schedules when two deletes run at once', async () => {
+    const repositories = linkedRepositories(
+      [task('a', 60), task('b', 30)],
+      [morning, afternoon],
+      [today],
+    );
+    const { result } = await renderReady(repositories);
+
+    await act(async () => {
+      await Promise.all([
+        result.current.tasks.deleteTask('a'),
+        result.current.tasks.deleteTask('b'),
+      ]);
+    });
+
+    expect(result.current.schedule.scheduledItems).toEqual([]);
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(
+      storedSchedule('2026-12-03'),
+    );
+  });
+
+  it("frees a task reserved by another date's schedule once a duration change takes it out", async () => {
+    const repositories = linkedRepositories([task('a', 60)], [morning], [tomorrow]);
+    const { result } = await renderReady(repositories);
+    await generateChecked(result);
+    // Tomorrow's schedule reserves the task (docs/implementation.md §2.3).
+    expect(result.current.schedule.scheduledItems).toEqual([]);
+
+    await act(async () => {
+      await result.current.tasks.updateTask('a', {
+        title: 'Task a',
+        description: '',
+        durationMinutes: '30',
+        deadline: '',
+        importance: '',
+      });
+    });
+    expect(describeUnscheduled(result.current.schedule)).toEqual(['a: EXCEEDS_REMAINING_CAPACITY']);
+    await generateChecked(result);
+
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-09:30']);
+    expect(await repositories.schedules.getByDate('2026-12-04')).toEqual(
+      storedSchedule('2026-12-04'),
+    );
+  });
+
+  it('keeps the task and its schedules and shows an error when the delete fails', async () => {
+    const repositories = linkedRepositories([task('a', 60)], [morning], [today, tomorrow]);
+    const { result } = await renderReady(repositories);
+
+    repositories.tasks.failWrites = true;
+    let outcome: Awaited<ReturnType<Rendered['tasks']['deleteTask']>> | undefined;
+    await act(async () => {
+      outcome = await result.current.tasks.deleteTask('a');
+    });
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(result.current.tasks.error?.message).toMatch(/could not be deleted/);
+    expect(result.current.tasks.tasks.map((t) => t.id)).toEqual(['a']);
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-10:00']);
+    expect(await repositories.tasks.getAll()).toEqual([task('a', 60)]);
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(today);
+    expect(await repositories.schedules.getByDate('2026-12-04')).toEqual(tomorrow);
+  });
+
+  it('refuses the delete and shows an error when the schedules cannot be read', async () => {
+    const repositories = linkedRepositories([task('a', 60)], [morning], [today]);
+    const { result } = await renderReady(repositories);
+
+    repositories.schedules.failReads = true;
+    let outcome: Awaited<ReturnType<Rendered['tasks']['deleteTask']>> | undefined;
+    await act(async () => {
+      outcome = await result.current.tasks.deleteTask('a');
+    });
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(result.current.tasks.error?.message).toMatch(/could not be deleted/);
+    expect(await repositories.tasks.getAll()).toEqual([task('a', 60)]);
+  });
+
+  it('makes a task whose duration changed unscheduled for its date', async () => {
+    const repositories = linkedRepositories(
+      [task('a', 60), task('b', 30)],
+      [morning, afternoon],
+      [today],
+    );
+    const { result } = await renderReady(repositories);
+
+    await act(async () => {
+      await result.current.tasks.updateTask('a', {
+        title: 'Task a',
+        description: '',
+        durationMinutes: '90',
+        deadline: '',
+        importance: '',
+      });
+    });
+
+    expect(describeScheduled(result.current.schedule)).toEqual(['b 14:00-14:30']);
+    expect(describeUnscheduled(result.current.schedule)).toEqual(['a: EXCEEDS_REMAINING_CAPACITY']);
+    expectInvariants(result.current);
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(
+      storedSchedule('2026-12-03', ['b', '14:00', '14:30']),
+    );
+  });
+
+  it('keeps the task and its schedule when saving a duration change fails', async () => {
+    const repositories = linkedRepositories([task('a', 60)], [morning], [today]);
+    const { result } = await renderReady(repositories);
+
+    repositories.tasks.failWrites = true;
+    await act(async () => {
+      await result.current.tasks.updateTask('a', {
+        title: 'Task a',
+        description: '',
+        durationMinutes: '90',
+        deadline: '',
+        importance: '',
+      });
+    });
+
+    expect(result.current.tasks.error?.message).toMatch(/could not be saved/);
+    expect(result.current.tasks.tasks[0].durationMinutes).toBe(60);
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-10:00']);
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(today);
+  });
+
+  it('leaves the schedule as it is after title, description, deadline, importance and completion edits', async () => {
+    const repositories = linkedRepositories([task('a', 60)], [morning], [today]);
+    const { result } = await renderReady(repositories);
+
+    await act(async () => {
+      await result.current.tasks.updateTask('a', {
+        title: 'Renamed',
+        description: 'Details',
+        durationMinutes: '60',
+        deadline: '2026-12-10',
+        importance: 'HIGH',
+      });
+    });
+    await act(async () => {
+      await result.current.tasks.completeTask('a');
+    });
+    await act(async () => {
+      await result.current.tasks.markTaskUnfinished('a');
+    });
+
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-10:00']);
+    expect(result.current.schedule.scheduledItems[0].task.title).toBe('Renamed');
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(today);
+  });
+
+  it('removes the allocations inside a removed window, which become unscheduled', async () => {
+    const repositories = linkedRepositories(
+      [task('a', 60), task('b', 30)],
+      [morning, afternoon],
+      [today],
+    );
+    const { result } = await renderReady(repositories);
+
+    let outcome: Awaited<ReturnType<Rendered['availability']['removeWindow']>> | undefined;
+    await act(async () => {
+      outcome = await result.current.availability.removeWindow('morning');
+    });
+
+    expect(outcome).toEqual({ status: 'removed' });
+    expect(describeScheduled(result.current.schedule)).toEqual(['b 14:00-14:30']);
+    expect(describeUnscheduled(result.current.schedule)).toEqual(['a: EXCEEDS_REMAINING_CAPACITY']);
+    expectInvariants(result.current);
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(
+      storedSchedule('2026-12-03', ['b', '14:00', '14:30']),
+    );
+  });
+
+  it('keeps the window and the schedule and shows an error when removing the window fails', async () => {
+    const repositories = linkedRepositories([task('a', 60)], [morning], [today]);
+    const { result } = await renderReady(repositories);
+
+    repositories.windows.failWrites = true;
+    let outcome: Awaited<ReturnType<Rendered['availability']['removeWindow']>> | undefined;
+    await act(async () => {
+      outcome = await result.current.availability.removeWindow('morning');
+    });
+
+    expect(outcome).toEqual({ status: 'failed' });
+    expect(result.current.availability.error?.message).toMatch(/could not be removed/);
+    expect(result.current.availability.windows).toEqual([morning]);
+    expect(describeScheduled(result.current.schedule)).toEqual(['a 09:00-10:00']);
+    expect(await repositories.windows.getByDate('2026-12-03')).toEqual([morning]);
+    expect(await repositories.schedules.getByDate('2026-12-03')).toEqual(today);
+  });
+});

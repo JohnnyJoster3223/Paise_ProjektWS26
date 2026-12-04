@@ -126,6 +126,15 @@ The baseline does not specify these interactions:
   - The unscheduled reason is derived from the date's current windows: `NO_WINDOWS_AVAILABLE` when none is usable, otherwise `EXCEEDS_REMAINING_CAPACITY`. A task added after the schedule was generated is therefore listed as not fitting until the user regenerates.
 - **Why:** ADR-0002 Decision 3 derives unscheduled tasks instead of storing them, so the hook cannot take them from the generation result. The Plan view needs titles and task state beside each block, which only a join with the tasks gives, and the completion buttons reuse `useTasks` so a completion shows in the schedule at once.
 
+### 2.17 Plans stay consistent through the task and window writes
+
+- **Baseline:** ADR-0002 Decision 7 and ADR-0004 require a task deletion, a duration change, or a window removal to be written atomically with the affected daily schedules (§2.6), and leave the shape to the ticket that introduces it.
+- **Change:**
+  - The Domain Core's `scheduleConsistency` rules compute the changed schedules and return only those: `removeTaskFromSchedules`, `schedulesAfterTaskEdit` (only a changed duration takes the task out), and `scheduleAfterWindowRemoval`, which drops every allocation no longer inside the date's remaining windows. An allocation that another overlapping window still covers therefore stays, and one that spanned the removed window and a touching one leaves.
+  - `TaskRepository.save(task, updateSchedules?)`, `TaskRepository.delete(id, updateSchedules?)` and `AvailabilityWindowRepository.delete(id, updateSchedules?)` take the rule as a function. Inside one Dexie transaction they read the stored schedules (every schedule for a task, since a deleted task leaves past schedules too; the window's date's schedule and remaining windows for a window), apply the rule, write the change and the rule's result, and resolve to the rewritten schedules.
+  - `useTasks()` and `useAvailabilityWindows()` expose the schedules their last change rewrote as `updatedSchedules`. `DailyScheduleProvider` holds every confirmed schedule by date, the selected date's and the upcoming ones that reserve tasks (§2.3), so a read that finishes after a write never replaces it, and a task taken out of another date's schedule becomes a schedule candidate at once. A failed write leaves tasks, windows and schedules as they were and sets `error` (NFR-04). Completion writes no schedule.
+- **Why:** the rules stay pure and testable, and the repository only applies them. Reading inside the transaction means two changes in quick succession (two deletes, or a delete while a schedule is generated) cannot overwrite each other's schedules. Exposing the rewritten schedules lets the schedule provider update without another read.
+
 ## 3. Technical Decisions
 
 - **Project layout:** Vite `react-ts` project at the repository root, so source paths match the architecture's tiers.
