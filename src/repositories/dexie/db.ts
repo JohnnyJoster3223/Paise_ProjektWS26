@@ -7,7 +7,8 @@ export const DATABASE_NAME = 'SmartTaskManagerDB';
 
 /**
  * The IndexedDB database (ADR-0002). Version 1 declares all three object
- * stores up front so later tickets add typed tables without a schema bump.
+ * stores with ADR-0002's indexes; only `createdAt` and `date` are queried
+ * (docs/implementation.md §2.25).
  */
 export class SmartTaskManagerDb extends Dexie {
   tasks!: EntityTable<TaskRecord, 'id'>;

@@ -10,7 +10,7 @@
 Rationale for each amendment: `docs/implementation.md` §2. The specifications below already reflect them; the C4 diagrams are kept as drawn in Phase 2.
 
 - **Two views, no router (§2.5):** the Presentation layer has a **Plan** view (date picker, next-task banner for today, availability windows, daily schedule, unscheduled tasks) and a **Tasks** view (ranked list, create/edit/delete, completion), switched by application state. Dashboard, Daily Schedule, and Window Manager views are folded into Plan.
-- **Injected clock (§2.7):** each state provider receives `clock: () => Date` (default: system clock) alongside its repositories; hooks read time only through it.
+- **Injected clock (§2.7, §2.19):** the Application layer reads time only through an injected `clock: () => Date`. Since the Plan module (§2.18), `createPlan({ storage, clock })` requires it (no default), `PlanProvider` reads `plan.clock`, and only `src/main.tsx` passes the system clock.
 - **Repository Seam extensions (§2.3, §2.6):** schedules can be read from a date onward, and task/window changes that affect schedules are written atomically with them (ADR-0002, Decision 7).
 - **Versions:** React, Vite, and TypeScript are the latest stable releases, not "React 18".
 - **shadcn/ui helpers (§2.9):** shadcn's class-merging helpers live in `src/components/lib/`, not a top-level `src/lib/`.
@@ -23,6 +23,12 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Plans stay consistent (§2.6, §2.17):** `TaskRepository.save`/`delete` and `AvailabilityWindowRepository.delete` take a Domain Core consistency rule, run it on the stored schedules inside the change's transaction, write its result with the change, and resolve to the rewritten schedules. `useTasks()` and `useAvailabilityWindows()` expose them as `updatedSchedules`, which `DailyScheduleProvider` holds in place of its copies.
 - **Availability windows (§2.15):** `useAvailabilityWindows()` holds the Plan view's `selectedDate` (starting on the provider clock's today) and that date's `windows`. `addWindow(input: WindowInput)` validates raw `HH:mm` input and resolves to `saved`, `invalid`, or `failed`; `removeWindow(id)` resolves to `removed` or `failed`; both are refused until `isReady`. `AvailabilityWindowRepository` has no `saveBulk`.
 - **Plan module (§2.18), superseding the availability, daily schedule and consistency amendments above (§2.15, §2.16, §2.17):** one `PlanProvider` over the Plan module and two hooks replace the three providers, Contexts and hooks. `usePlan()` returns the tasks, ranked tasks, completed tasks, windows by date, `isLoading`, `isReady`, `error`, `today` and every operation; `useDailyScheduleView(date)` returns the Domain Core's `viewDailySchedule` for a date. The Plan view holds the selected date itself. One `PlanStorage` port replaces the Repository Seam's three repository interfaces: its only operation runs a unit of work in a transaction over plain task, window and schedule stores, and Domain Core rules run in the Plan module, never in an adapter. The old providers, hooks and repository interfaces were deleted once the app ran on the Plan module (#49); the specifications below still show them as the baseline design.
+- **Names and signatures (§2.19):** the outcome types are `SaveTaskOutcome`, `DeleteTaskOutcome`, `CompleteTaskOutcome`, `AddWindowOutcome`, `RemoveWindowOutcome` and `GenerateOutcome` (the `…Result` names below are the baseline). `addWindow(input: AddWindowInput)` and `generate(date)` take the date from the view.
+- **One context (§2.20):** `PlanContext` replaces `TasksContext`, `ScheduleContext` and `AvailabilityContext`; every consumer re-renders on each confirmed change. The re-render isolation of the three-context split is given up.
+- **Presentation → Domain Core (§2.21):** views and forms may import pure Domain Core helpers and types (form defaults, date checks); writes, ranking and schedule derivation still go through the hooks. The C4 Level 3 diagram is kept as drawn.
+- **No dialogs or navigation shell (§2.22):** edit and delete confirmation are inline in the task row; `AppLayout` is a header with the two view buttons; `ui/` holds only the shadcn primitives in use (Alert, Button, Input, Label, Textarea); feature components sit in `components/tasks/`, `components/availability/` and `components/schedule/`. The directory tree below is the baseline.
+- **Finer Domain Core (§2.23):** `domain/tasks/`, `domain/availability/` and `domain/time/` join `models/`, `priority/` and `scheduling/`, with one file and one sibling test per rule; the unscheduled report type is `UnscheduledTask`.
+- **Storage orders (§2.24):** the Plan module may import the pure comparators in `repositories/recordOrder.ts` besides the `PlanStorage` port.
 
 ---
 
@@ -191,8 +197,10 @@ export function generateDailySchedule(
 #### C. Application Layer: Custom Hooks & State Contracts (`src/application/`)
 
 ```typescript
-// Phase 3: every provider (TasksContext, ScheduleContext, AvailabilityContext)
-// receives its repositories and `clock: () => Date` (default: system clock).
+// Baseline design, replaced by the Plan module (§2.18): every provider
+// (TasksContext, ScheduleContext, AvailabilityContext) received its
+// repositories and `clock: () => Date`. As built, `createPlan({ storage, clock })`
+// requires the clock (§2.19) and the outcome types are named `…Outcome`.
 
 // src/application/hooks/useTasks.ts
 export type SaveTaskResult = // Phase 3 (§2.10, §2.12): create and edit

@@ -22,7 +22,7 @@ A feature runs through four layers under `src/`. Open the layer you need rather 
 
 - `domain/`: pure rules and models (validation, ranking, building and editing records), each beside its test.
 - `repositories/`: the storage contract in `planStorage.ts` with its contract suite, the Dexie implementation, and `memory/` for tests.
-- `application/`: providers in `context/` holding state and actions, exposed through hooks in `hooks/`.
+- `application/`: the Plan module in `plan/`, which holds every record and runs every write as one `PlanStorage` transaction. `context/PlanProvider.tsx` puts it in context, and views read it through `usePlan` and `useDailyScheduleView` in `hooks/`.
 - `components/`: views in `views/`, feature components such as `tasks/`, shadcn primitives in `ui/`.
 
-A new provider is composed in `src/main.tsx` and wraps `AppLayout` in `components/layout/AppLayout.test.tsx`; its Dexie table is typed in `repositories/dexie/db.ts`.
+A new operation goes in an operation file under `application/plan/` and reaches views through `usePlan`. Code outside `plan/` imports it only from `plan/index.ts`, which lint enforces. A new record type also needs a store in `repositories/planStorage.ts`, both adapters, and its Dexie table in `repositories/dexie/db.ts`.

@@ -14,6 +14,8 @@ Rationale for each amendment: `docs/implementation.md` §2. The schema and decis
 - **Unscheduled tasks respect reservations (§2.3):** see Detailed Decision 3.
 - **Atomic consistency operations (§2.6):** see Detailed Decision 7.
 - **Atomic generation (§2.18):** generating a daily schedule is atomic too; see Detailed Decision 7.
+- **Failures and indexes (§2.25):** the Plan module treats any rejected transaction as a failed save (it does not distinguish `PersistenceError` kinds). Version 1 keeps every index below, but only `createdAt` and `date` are queried; the `isCompleted` index never fills because booleans are not valid IndexedDB keys. Both stay until a query or a migration needs them.
+- **Unscheduled tasks need a schedule (§2.26):** a date without a stored schedule lists no unscheduled tasks (Detailed Decision 3).
 
 ---
 
