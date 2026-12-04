@@ -6,7 +6,11 @@ import {
   findUnscheduledTasks,
   generateDailySchedule,
 } from '@/domain/scheduling/generateDailySchedule';
-import { isToday as isTodayAt, type CalendarDate } from '@/domain/time/calendarDate';
+import {
+  isToday as isTodayAt,
+  toCalendarDate,
+  type CalendarDate,
+} from '@/domain/time/calendarDate';
 import type { DailyScheduleRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
 import { useAvailabilityWindows } from '../hooks/useAvailabilityWindows';
