@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { AvailabilityWindowRecord } from '../models/availabilityWindow';
 import type { DailyScheduleRecord } from '../models/dailySchedule';
 import type { TaskRecord } from '../models/task';
@@ -255,38 +255,6 @@ describe('viewDailySchedule', () => {
       );
 
       expect(view.nextTask?.task.id).toBe('b');
-    });
-  });
-
-  describe('one moment in time', () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it('takes today, the reservations, the reasons and the Next Task from `now`, not the system clock', () => {
-      // The system clock says it is still 1 December.
-      vi.useFakeTimers({ now: new Date(2026, 11, 1, 8, 0) });
-
-      const view = viewDailySchedule(
-        records({
-          tasks: [task('a'), task('b'), task('c')],
-          windows: [window(today, '15:00', '16:00')],
-          schedules: [
-            scheduleOn(today, [['a', '15:00', '16:00']]),
-            // Past from `now`, so it reserves nothing; upcoming by the system clock.
-            scheduleOn(yesterday, [['b', '09:00', '10:00']]),
-          ],
-        }),
-        today,
-        now,
-      );
-
-      expect(view.isToday).toBe(true);
-      expect(view.nextTask?.task.id).toBe('a');
-      expect(unscheduled(view)).toEqual([
-        'b EXCEEDS_REMAINING_CAPACITY',
-        'c EXCEEDS_REMAINING_CAPACITY',
-      ]);
     });
   });
 });

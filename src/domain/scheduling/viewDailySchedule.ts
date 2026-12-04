@@ -14,13 +14,7 @@ export interface PlanRecords {
 }
 
 /** A task with its block in the date's schedule. */
-export interface ScheduledItem {
-  task: TaskRecord;
-  /** 24-hour `HH:mm`. */
-  startTime: string;
-  /** 24-hour `HH:mm`. */
-  endTime: string;
-}
+export type ScheduledItem = Omit<ScheduledTaskAllocation, 'taskId'> & { task: TaskRecord };
 
 /** A schedule candidate that is not in the date's schedule, with the reason. */
 export interface UnscheduledItem {
@@ -54,21 +48,28 @@ export function viewDailySchedule(
   now: Date,
 ): DailyScheduleView {
   const tasksById = new Map(records.tasks.map((task) => [task.id, task]));
-  // Every block found here belongs to a held task: allocations of deleted ones are skipped.
-  const withTask = ({ taskId, startTime, endTime }: ScheduledTaskAllocation): ScheduledItem[] => {
+  // Undefined for the block of a task that no longer exists.
+  const toScheduledItem = ({
+    taskId,
+    startTime,
+    endTime,
+  }: ScheduledTaskAllocation): ScheduledItem | undefined => {
     const task = tasksById.get(taskId);
-    return task === undefined ? [] : [{ task, startTime, endTime }];
+    return task === undefined ? undefined : { task, startTime, endTime };
   };
 
   const schedule = records.schedules.find((held) => held.date === date);
   const nextBlock = findNextTask(schedule, records.tasks, now);
   return {
     hasSchedule: schedule !== undefined,
-    scheduledItems: (schedule?.scheduledTasks ?? []).flatMap(withTask),
+    scheduledItems: (schedule?.scheduledTasks ?? []).flatMap(
+      (block) => toScheduledItem(block) ?? [],
+    ),
     unscheduledItems:
       schedule === undefined ? [] : unscheduledItems(records, schedule, now, tasksById),
     isToday: isToday(date, now),
-    nextTask: nextBlock === undefined ? null : withTask(nextBlock)[0]!,
+    // findNextTask only returns blocks of held tasks.
+    nextTask: nextBlock === undefined ? null : (toScheduledItem(nextBlock) ?? null),
   };
 }
 
