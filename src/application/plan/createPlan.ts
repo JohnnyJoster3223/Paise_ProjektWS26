@@ -17,6 +17,8 @@ export interface Plan extends TaskOperations, WindowOperations, ScheduleOperatio
   /** Calls `listener` after every change; returns the unsubscribe function. */
   subscribe(listener: () => void): () => void;
   dismissError(): void;
+  /** The clock the Plan was created with, so readers derive from the same time source. */
+  readonly clock: Clock;
 }
 
 export interface PlanOptions {
@@ -38,12 +40,13 @@ export function createPlan({ storage, clock }: PlanOptions): Plan {
       }),
       'read',
     )
-    .then(state.loaded, () => state.fail(MESSAGES.loadFailed));
+    .then(state.loaded, () => state.loadFailed(MESSAGES.loadFailed));
 
   return {
     getSnapshot: state.getSnapshot,
     subscribe: state.subscribe,
     dismissError: state.dismissError,
+    clock,
     ...taskOperations({ storage, clock, state }),
     ...windowOperations({ storage, clock, state }),
     ...scheduleOperations({ storage, clock, state }),

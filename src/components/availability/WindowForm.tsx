@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import type { AddWindowResult } from '@/application/hooks/useAvailabilityWindows';
+import type { AddWindowOutcome } from '@/application/hooks/usePlan';
 import type { WindowInput, WindowInputErrors } from '@/domain/availability/validateWindowInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +9,7 @@ const EMPTY_INPUT: WindowInput = { startTime: '', endTime: '' };
 
 interface WindowFormProps {
   /** Validates and saves the window; the form shows the outcome. */
-  onSubmit: (input: WindowInput) => Promise<AddWindowResult>;
+  onSubmit: (input: WindowInput) => Promise<AddWindowOutcome>;
   disabled?: boolean;
 }
 

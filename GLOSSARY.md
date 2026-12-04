@@ -59,3 +59,7 @@ _Avoid_: Backlog item, pending task, overflow
 **Repository Seam**:
 The asynchronous abstraction boundary separating domain logic and state hooks from concrete storage implementations.
 _Avoid_: Database layer, storage adapter, API service
+
+**Plan module**:
+The single Application-tier owner of every task, availability window and daily schedule, and of every write to them. Each write runs as one unit of work over `PlanStorage`, the Repository Seam's port (`docs/implementation.md` §2.18).
+_Avoid_: Store, plan service

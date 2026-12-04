@@ -1,19 +1,10 @@
-import {
-  CalendarCheck,
-  CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  Clock,
-  LoaderCircle,
-  Undo2,
-  X,
-} from 'lucide-react';
+import { CalendarCheck, CircleCheck, CircleDashed, Clock, LoaderCircle, Undo2 } from 'lucide-react';
 import { useState } from 'react';
-import { useDailySchedule } from '@/application/hooks/useDailySchedule';
-import { useTasks } from '@/application/hooks/useTasks';
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import type { DailyScheduleView } from '@/application/hooks/useDailyScheduleView';
+import { usePlan } from '@/application/hooks/usePlan';
 import { Button } from '@/components/ui/button';
 import type { UnscheduledReason } from '@/domain/scheduling/generateDailySchedule';
+import type { CalendarDate } from '@/domain/time/calendarDate';
 import { cn } from 'cn';
 
 const REASON_LABELS: Record<UnscheduledReason, string> = {
@@ -21,37 +12,27 @@ const REASON_LABELS: Record<UnscheduledReason, string> = {
   EXCEEDS_REMAINING_CAPACITY: 'Does not fit in the remaining time',
 };
 
-function ErrorAlert({ error, onDismiss }: { error: Error; onDismiss: () => void }) {
-  return (
-    <Alert variant="destructive">
-      <CircleAlert aria-hidden="true" />
-      <AlertTitle>Something went wrong</AlertTitle>
-      <AlertDescription>{error.message}</AlertDescription>
-      <AlertAction>
-        <Button variant="ghost" size="icon-sm" aria-label="Dismiss" onClick={onDismiss}>
-          <X aria-hidden="true" />
-        </Button>
-      </AlertAction>
-    </Alert>
-  );
-}
-
 /**
  * The selected date's daily schedule: generate it, read it chronologically,
  * complete tasks from it, and see which tasks did not fit. A task's state is
  * an icon and a text label, never colour alone (NFR-02).
  */
-export function DailySchedule() {
-  const schedule = useDailySchedule();
-  const tasks = useTasks();
+export function DailySchedule({
+  date,
+  schedule,
+}: {
+  date: CalendarDate;
+  schedule: DailyScheduleView;
+}) {
+  const { isLoading, isReady, generate, completeTask, markTaskUnfinished } = usePlan();
   const [isGenerating, setIsGenerating] = useState(false);
   // The task whose completion is being saved; its button is disabled meanwhile.
   const [savingCompletionId, setSavingCompletionId] = useState<string | null>(null);
 
-  async function generate() {
+  async function generateSchedule() {
     setIsGenerating(true);
     try {
-      await schedule.generate();
+      await generate(date);
     } finally {
       setIsGenerating(false);
     }
@@ -60,13 +41,13 @@ export function DailySchedule() {
   async function changeCompletion(id: string, isCompleted: boolean) {
     setSavingCompletionId(id);
     try {
-      await (isCompleted ? tasks.markTaskUnfinished(id) : tasks.completeTask(id));
+      await (isCompleted ? markTaskUnfinished(id) : completeTask(id));
     } finally {
       setSavingCompletionId(null);
     }
   }
 
-  const canGenerate = schedule.isReady && tasks.isReady && !isGenerating;
+  const canGenerate = isReady && !isGenerating;
 
   return (
     <section aria-labelledby="daily-schedule-heading" className="space-y-4">
@@ -74,7 +55,7 @@ export function DailySchedule() {
         <h2 id="daily-schedule-heading" className="text-lg font-semibold">
           Daily schedule
         </h2>
-        <Button disabled={!canGenerate} onClick={generate}>
+        <Button disabled={!canGenerate} onClick={generateSchedule}>
           {isGenerating ? (
             <LoaderCircle aria-hidden="true" className="animate-spin" />
           ) : (
@@ -84,21 +65,14 @@ export function DailySchedule() {
         </Button>
       </div>
 
-      {schedule.error && <ErrorAlert error={schedule.error} onDismiss={schedule.dismissError} />}
-      {tasks.error && <ErrorAlert error={tasks.error} onDismiss={tasks.dismissError} />}
-
-      {schedule.isLoading || tasks.isLoading ? (
+      {isLoading ? (
         <p role="status" className="flex items-center gap-2 text-muted-foreground">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
           Loading schedule…
         </p>
-      ) : !schedule.isReady ? (
+      ) : !isReady ? (
         <p className="text-muted-foreground">
           The schedule is not shown because it could not be loaded.
-        </p>
-      ) : !tasks.isReady ? (
-        <p className="text-muted-foreground">
-          The schedule is not shown because your tasks could not be loaded.
         </p>
       ) : !schedule.hasSchedule ? (
         <p className="text-muted-foreground">

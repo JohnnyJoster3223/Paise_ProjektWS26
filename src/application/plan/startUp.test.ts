@@ -44,11 +44,12 @@ describe('Plan: start-up load', () => {
     });
     const plan = createPlan({ storage, clock: fixedClock });
 
-    expect(plan.getSnapshot().isReady).toBe(false);
+    expect(plan.getSnapshot()).toMatchObject({ isLoading: true, isReady: false });
     await settled(plan);
 
     expect(plan.getSnapshot()).toEqual({
       records: { tasks: [savedTask], windows: [savedWindow], schedules: [savedSchedule] },
+      isLoading: false,
       isReady: true,
       error: null,
     });
@@ -66,6 +67,10 @@ describe('Plan: start-up load', () => {
     expect(isReady).toBe(false);
     expect(records).toEqual({ tasks: [], windows: [], schedules: [] });
     expect(error?.message).toMatch(/could not be loaded.*reload the page/i);
+
+    // Dismissing the message does not make the failed load look pending again.
+    plan.dismissError();
+    expect(plan.getSnapshot()).toMatchObject({ isLoading: false, isReady: false, error: null });
   });
 
   it('refuses every operation before the load succeeds, storing nothing', async () => {

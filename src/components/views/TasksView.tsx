@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { useState } from 'react';
-import { useTasks, type CompleteTaskResult } from '@/application/hooks/useTasks';
+import { usePlan, type CompleteTaskOutcome } from '@/application/hooks/usePlan';
 import { TaskDetails } from '@/components/tasks/TaskDetails';
 import { TaskForm } from '@/components/tasks/TaskForm';
 import { taskToInput } from '@/domain/tasks/editTask';
@@ -33,7 +33,7 @@ export function TasksView() {
     deleteTask,
     completeTask,
     markTaskUnfinished,
-  } = useTasks();
+  } = usePlan();
   // At most one task is edited or awaiting delete confirmation at a time.
   const [pending, setPending] = useState<PendingAction | null>(null);
   const editingId = pending?.action === 'edit' ? pending.id : null;
@@ -51,7 +51,7 @@ export function TasksView() {
     }
   }
 
-  async function changeCompletion(id: string, save: (id: string) => Promise<CompleteTaskResult>) {
+  async function changeCompletion(id: string, save: (id: string) => Promise<CompleteTaskOutcome>) {
     setSavingCompletionId(id);
     try {
       await save(id);

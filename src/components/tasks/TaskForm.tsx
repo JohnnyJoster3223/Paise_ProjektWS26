@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import type { SaveTaskResult } from '@/application/hooks/useTasks';
+import type { SaveTaskOutcome } from '@/application/hooks/usePlan';
 import {
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
@@ -18,7 +18,7 @@ interface TaskFormProps {
   initialInput: TaskInput;
   submitLabel: ReactNode;
   /** Validates and saves the input; the form shows the outcome. */
-  onSubmit: (input: TaskInput) => Promise<SaveTaskResult>;
+  onSubmit: (input: TaskInput) => Promise<SaveTaskOutcome>;
   /** Called after storage confirmed the save. */
   onSaved?: () => void;
   /** Shows a Cancel button that discards the typed values. */

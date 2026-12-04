@@ -13,6 +13,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The schema and decis
 - **Date-only deadline (§2.2):** users enter a date; it is stored as the ISO datetime of the end of that day in local time.
 - **Unscheduled tasks respect reservations (§2.3):** see Detailed Decision 3.
 - **Atomic consistency operations (§2.6):** see Detailed Decision 7.
+- **Atomic generation (§2.18):** generating a daily schedule is atomic too; see Detailed Decision 7.
 
 ---
 
@@ -174,6 +175,7 @@ export const db = new SmartTaskManagerDb();
 ### 7. Atomic Task/Window and Schedule Updates (Phase 3 amendment)
 - **Decision:** Changes that affect daily schedules are written in one Dexie transaction together with the affected `dailySchedules` records: deleting a task (its allocations are removed from every schedule), changing a task's duration (its allocation is removed), and removing an availability window (allocations inside it are removed). Which schedules change is computed by pure domain functions; the repository only applies the result atomically.
 - **Decision:** The daily schedule repository can read all schedules from a given date onward, which the reservation rule needs.
+- **Decision (Phase 3 amendment, §2.18):** Generating a daily schedule is atomic too. It reads the tasks, the date's windows and the reserving schedules, builds the schedule and saves it in one transaction, so it sees every write that committed before it and cannot put back a task deleted meanwhile. Every write goes through the Plan module, which runs it as one unit of work over the `PlanStorage` port.
 - **Rationale:** FR-TM-03 and FR-DP-05 require schedules never to reference deleted tasks, wrongly sized blocks, or removed windows; NFR-04 requires that a failed write leaves neither half applied.
 
 ---
