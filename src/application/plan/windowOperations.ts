@@ -47,9 +47,9 @@ export function windowOperations(context: OperationContext): WindowOperations {
             (window) => window.id !== id,
           );
           // `getFromDate` starts at the date, so its schedule (if any) comes first.
-          const [first] = await schedules.getFromDate(removed.date);
+          const [earliest] = await schedules.getFromDate(removed.date);
           const rewritten = scheduleAfterWindowRemoval(
-            first?.date === removed.date ? first : undefined,
+            earliest?.date === removed.date ? earliest : undefined,
             remaining,
           );
           await windows.delete(id);

@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { findScheduleViolations } from '@/domain/scheduling/findScheduleViolations';
 import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import {
   InMemoryPlanStorage,
   type InMemoryPlanStorageOptions,
 } from '@/repositories/memory/InMemoryPlanStorage';
-import { availabilityWindow, loadedPlanOver, NOW, schedule, task } from './planTestKit';
+import {
+  availabilityWindow,
+  checkedSchedule,
+  loadedPlanOver,
+  NOW,
+  schedule,
+  task,
+} from './planTestKit';
 
 // A date after today, so no window is clipped to the fixed clock's time.
 const DATE = '2026-12-05';
@@ -13,25 +19,6 @@ const DATE = '2026-12-05';
 async function loadedPlan(options: InMemoryPlanStorageOptions = {}) {
   const storage = new InMemoryPlanStorage(options);
   return { storage, ...(await loadedPlanOver(storage)) };
-}
-
-/** The held schedule of `date`, after checking it against the schedule invariants. */
-function soundSchedule(
-  records: Awaited<ReturnType<typeof loadedPlan>>['held'],
-  date: string,
-): DailyScheduleRecord | undefined {
-  const { tasks, windows, schedules } = records();
-  const found = schedules.find((held) => held.date === date);
-  if (found !== undefined) {
-    expect(
-      findScheduleViolations(
-        found,
-        tasks,
-        windows.filter((window) => window.date === date),
-      ),
-    ).toEqual([]);
-  }
-  return found;
 }
 
 describe('Plan: generating a schedule', () => {
@@ -60,7 +47,7 @@ describe('Plan: generating a schedule', () => {
       ],
     };
     expect(outcome).toEqual({ status: 'generated' });
-    expect(soundSchedule(held, DATE)).toEqual(generated);
+    expect(checkedSchedule(held(), DATE)).toEqual(generated);
     expect((await stored()).schedules).toEqual([generated]);
     expect(notifications.count).toBe(1);
   });
@@ -85,7 +72,7 @@ describe('Plan: generating a schedule', () => {
 
     await plan.generate(DATE);
 
-    const placed = soundSchedule(held, DATE)?.scheduledTasks.map(({ taskId }) => taskId);
+    const placed = checkedSchedule(held(), DATE)?.scheduledTasks.map(({ taskId }) => taskId);
     expect(placed?.sort()).toEqual(['free', 'past']);
     // The other dates' schedules are left as they are.
     expect((await stored()).schedules.filter(({ date }) => date !== DATE)).toEqual(reservations);
@@ -113,7 +100,8 @@ describe('Plan: generating a schedule', () => {
       plan.generate(DATE),
     ]);
 
-    const newId = (created as { task: { id: string } }).task.id;
+    if (created.status !== 'saved') throw new Error('The task was not created.');
+    const newId = created.task.id;
     const expected = [
       {
         date: DATE,
@@ -121,7 +109,7 @@ describe('Plan: generating a schedule', () => {
         scheduledTasks: [{ taskId: newId, startTime: '09:00', endTime: '09:30' }],
       },
     ];
-    expect(soundSchedule(held, DATE)).toEqual(expected[0]);
+    expect(checkedSchedule(held(), DATE)).toEqual(expected[0]);
     expect((await stored()).schedules).toEqual(expected);
   });
 });

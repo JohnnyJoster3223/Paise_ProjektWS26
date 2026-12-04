@@ -4,7 +4,7 @@ import {
   type InMemoryPlanStorageOptions,
 } from '@/repositories/memory/InMemoryPlanStorage';
 import type { Plan } from '.';
-import { availabilityWindow, loadedPlanOver, schedule, task } from './planTestKit';
+import { availabilityWindow, checkedSchedule, loadedPlanOver, schedule, task } from './planTestKit';
 
 async function loadedPlan(options: InMemoryPlanStorageOptions = {}) {
   const storage = new InMemoryPlanStorage(options);
@@ -111,6 +111,7 @@ describe('Plan: removing a window', () => {
       ],
     };
     expect(outcome).toEqual({ status: 'removed' });
+    for (const date of ['2026-12-03', '2026-12-04']) checkedSchedule(held(), date);
     expect(held()).toMatchObject(expected);
     expect(await stored()).toMatchObject(expected);
     expect(notifications.count).toBe(1);
@@ -121,7 +122,7 @@ describe('Plan: removing a window', () => {
     const first = availabilityWindow('w-first', '2026-12-03', '10:00', '11:00');
     const touching = availabilityWindow('w-touching', '2026-12-03', '11:00', '12:00');
     const kept = schedule('2026-12-03', ['a', '10:30', '11:30']);
-    const { plan, stored } = await loadedPlan({
+    const { plan, stored, held } = await loadedPlan({
       tasks: [task('a')],
       windows: [removed, first, touching],
       schedules: [kept],
@@ -129,6 +130,7 @@ describe('Plan: removing a window', () => {
 
     await plan.removeWindow('w-removed');
 
+    expect(checkedSchedule(held(), '2026-12-03')).toEqual(kept);
     expect((await stored()).schedules).toEqual([kept]);
   });
 });

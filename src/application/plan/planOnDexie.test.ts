@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import { SmartTaskManagerDb } from '@/repositories/dexie/db';
 import { DexiePlanStorage } from '@/repositories/dexie/DexiePlanStorage';
-import { availabilityWindow, loadedPlanOver, readStored, task } from './planTestKit';
+import {
+  availabilityWindow,
+  checkedSchedule,
+  loadedPlanOver,
+  readStored,
+  task,
+} from './planTestKit';
 
 const DATE = '2026-12-05';
 let db: SmartTaskManagerDb | undefined;
@@ -33,5 +39,6 @@ describe('Plan on Dexie over fake-indexeddb', () => {
       schedules.flatMap(({ scheduledTasks }) => scheduledTasks.map(({ taskId }) => taskId));
     expect(placedIn((await readStored(storage)).schedules)).toEqual(['b']);
     expect(placedIn(held().schedules)).toEqual(['b']);
+    checkedSchedule(await readStored(storage), DATE);
   });
 });
