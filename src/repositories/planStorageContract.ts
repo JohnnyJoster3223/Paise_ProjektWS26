@@ -71,6 +71,28 @@ export function describePlanStorageContract(
       ]);
     });
 
+    it('orders records that tie on their sort key by id', async () => {
+      const { storage, reopen } = createHarness();
+      const createdAt = '2026-12-01T09:00:00.000Z';
+
+      await storage.transaction(async ({ tasks, windows }) => {
+        for (const id of ['c', 'a', 'b']) {
+          await tasks.put(task(id, createdAt));
+          await windows.put(availabilityWindow(id, '2026-12-03', '09:00', '10:00'));
+        }
+      });
+
+      const [taskIds, windowIds] = await reopen().transaction(
+        async ({ tasks, windows }) => [
+          (await tasks.getAll()).map(({ id }) => id),
+          (await windows.getByDate('2026-12-03')).map(({ id }) => id),
+        ],
+        'read',
+      );
+      expect(taskIds).toEqual(['a', 'b', 'c']);
+      expect(windowIds).toEqual(['a', 'b', 'c']);
+    });
+
     describe('tasks', () => {
       it('reads every task oldest first', async () => {
         const { storage, reopen } = createHarness();

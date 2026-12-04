@@ -60,7 +60,9 @@ export interface PlanStorage {
    * Runs `work` in one transaction and resolves to what it returns: every
    * write it makes is stored, or none is. A storage failure rejects with a
    * `PersistenceError`; an error `work` throws itself rejects unchanged. In
-   * both cases nothing is stored. `work` must await only its stores' calls.
+   * both cases nothing is stored, so `work` must let a store call's error
+   * propagate: catching it and carrying on commits the other writes.
+   * `work` must await only its stores' calls.
    */
   transaction<T>(work: (stores: PlanStores) => Promise<T>, mode?: TransactionMode): Promise<T>;
 }

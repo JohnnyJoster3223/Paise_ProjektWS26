@@ -3,7 +3,7 @@ import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import type { TaskRecord } from '@/domain/models/task';
 import { PersistenceError } from '../errors';
 import type { PlanStorage, PlanStores, TransactionMode } from '../planStorage';
-import { byWindowStart } from '../recordOrder';
+import { byCreatedAt, byWindowStart } from '../recordOrder';
 
 interface Records {
   tasks: Map<string, TaskRecord>;
@@ -69,10 +69,7 @@ export class InMemoryPlanStorage implements PlanStorage {
     const write = (change: () => void) => this.write(mode, change);
     return {
       tasks: {
-        getAll: () =>
-          read(() =>
-            [...records.tasks.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-          ),
+        getAll: () => read(() => [...records.tasks.values()].sort(byCreatedAt)),
         getById: (id) => read(() => records.tasks.get(id)),
         put: (task) => write(() => records.tasks.set(storableKey(task.id), structuredClone(task))),
         delete: (id) => write(() => records.tasks.delete(id)),
@@ -95,8 +92,11 @@ export class InMemoryPlanStorage implements PlanStorage {
         delete: (id) => write(() => records.windows.delete(id)),
       },
       schedules: {
-        getAll: () => read(() => schedulesFrom(records, '')),
-        getFromDate: (date) => read(() => schedulesFrom(records, date)),
+        getAll: () => read(() => byDate([...records.schedules.values()])),
+        getFromDate: (date) =>
+          read(() =>
+            byDate([...records.schedules.values()].filter((schedule) => schedule.date >= date)),
+          ),
         putAll: (schedules) =>
           write(() => {
             for (const schedule of schedules) {
@@ -137,9 +137,7 @@ function storableKey(key: unknown): string {
   return key;
 }
 
-/** The schedules of `date` and later, earliest first; `YYYY-MM-DD` strings sort like the dates they name. */
-function schedulesFrom(records: Records, date: string): DailyScheduleRecord[] {
-  return [...records.schedules.values()]
-    .filter((schedule) => schedule.date >= date)
-    .sort((a, b) => a.date.localeCompare(b.date));
+/** Earliest date first; `YYYY-MM-DD` strings sort like the dates they name. */
+function byDate(schedules: DailyScheduleRecord[]): DailyScheduleRecord[] {
+  return schedules.sort((a, b) => a.date.localeCompare(b.date));
 }
