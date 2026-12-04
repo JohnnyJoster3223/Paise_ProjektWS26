@@ -27,6 +27,14 @@ export interface UseDailyScheduleResult {
   scheduledItems: ScheduledItem[];
   /** The unfinished tasks missing from the generated schedule, in priority order; empty before one exists. */
   unscheduledItems: UnscheduledItem[];
+  /** True when the selected date is today: only then is there a next task. */
+  isToday: boolean;
+  /**
+   * The next task (NFR-01): the earliest unfinished task in today's schedule,
+   * even when its start time has passed. Null on other dates and when today
+   * has no unfinished scheduled task.
+   */
+  nextTask: ScheduledItem | null;
   /** True while the selected date's schedule is read. */
   isLoading: boolean;
   /** True once the selected date's schedule was read; generating is refused until then. */

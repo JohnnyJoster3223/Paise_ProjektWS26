@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { useAvailabilityWindows } from '@/application/hooks/useAvailabilityWindows';
 import { WindowForm } from '@/components/availability/WindowForm';
 import { DailySchedule } from '@/components/schedule/DailySchedule';
+import { NextTaskBanner } from '@/components/schedule/NextTaskBanner';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -36,6 +37,8 @@ export function PlanView() {
   return (
     <section className="space-y-6">
       <h1 className="text-2xl font-semibold">Plan</h1>
+
+      <NextTaskBanner />
 
       {error && (
         <Alert variant="destructive">

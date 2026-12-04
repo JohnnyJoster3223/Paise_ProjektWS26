@@ -44,16 +44,19 @@ interface Repositories {
   tasks?: InMemoryTaskRepository;
   windows?: InMemoryAvailabilityWindowRepository;
   schedules?: InMemoryDailyScheduleRepository;
+  /** Defaults to `fixedClock`. */
+  clock?: () => Date;
 }
 
 function renderUseDailySchedule(repositories: Repositories) {
+  const clock = repositories.clock ?? fixedClock;
   const taskRepository = repositories.tasks ?? new InMemoryTaskRepository();
   const windowRepository = repositories.windows ?? new InMemoryAvailabilityWindowRepository();
   const scheduleRepository = repositories.schedules ?? new InMemoryDailyScheduleRepository();
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <TasksProvider taskRepository={taskRepository} clock={fixedClock}>
-      <AvailabilityProvider windowRepository={windowRepository} clock={fixedClock}>
-        <DailyScheduleProvider scheduleRepository={scheduleRepository} clock={fixedClock}>
+    <TasksProvider taskRepository={taskRepository} clock={clock}>
+      <AvailabilityProvider windowRepository={windowRepository} clock={clock}>
+        <DailyScheduleProvider scheduleRepository={scheduleRepository} clock={clock}>
           {children}
         </DailyScheduleProvider>
       </AvailabilityProvider>
@@ -521,5 +524,92 @@ describe('useDailySchedule: reserved tasks', () => {
     const outcome = await generateChecked(result);
     expect(outcome).toEqual({ status: 'failed' });
     expect(await schedules.getByDate('2026-12-03')).toBeUndefined();
+  });
+});
+
+describe('useDailySchedule: planning today', () => {
+  // 14:02 local time on 3 December 2026.
+  const afternoonClock = () => new Date(2026, 11, 3, 14, 2);
+  const tasks = () =>
+    new InMemoryTaskRepository({
+      tasks: [
+        task('first', 60, { importance: 'HIGH' }),
+        task('second', 30, { importance: 'MEDIUM' }),
+        task('third', 30, { importance: 'LOW' }),
+      ],
+    });
+  const windows = () =>
+    new InMemoryAvailabilityWindowRepository({
+      windows: [
+        window('morning', '2026-12-03', '09:00', '12:00'),
+        window('today', '2026-12-03', '13:00', '17:00'),
+        window('tomorrow', '2026-12-04', '13:00', '17:00'),
+      ],
+    });
+
+  it("starts today's schedule from now and shows the next task", async () => {
+    const { result } = await renderReady({
+      tasks: tasks(),
+      windows: windows(),
+      clock: afternoonClock,
+    });
+    expect(result.current.schedule.isToday).toBe(true);
+    expect(result.current.schedule.nextTask).toBeNull();
+
+    await generateChecked(result);
+
+    expect(describeScheduled(result.current.schedule)).toEqual([
+      'first 14:05-15:05',
+      'second 15:05-15:35',
+      'third 15:35-16:05',
+    ]);
+    const next = result.current.schedule.nextTask;
+    expect(next && `${next.task.id} ${next.startTime}`).toBe('first 14:05');
+  });
+
+  it('does not clip the schedule of another date and shows no next task for it', async () => {
+    const { result } = await renderReady({
+      tasks: tasks(),
+      windows: windows(),
+      clock: afternoonClock,
+    });
+    act(() => result.current.availability.selectDate('2026-12-04'));
+    await waitFor(() => expect(result.current.schedule.isLoading).toBe(false));
+
+    await generateChecked(result);
+
+    expect(result.current.schedule.isToday).toBe(false);
+    expect(describeScheduled(result.current.schedule)).toEqual([
+      'first 13:00-14:00',
+      'second 14:00-14:30',
+      'third 14:30-15:00',
+    ]);
+    expect(result.current.schedule.nextTask).toBeNull();
+  });
+
+  it('moves the next task on when it is completed, until none is left', async () => {
+    const { result } = await renderReady({
+      tasks: tasks(),
+      windows: windows(),
+      clock: afternoonClock,
+    });
+    await generateChecked(result);
+    const nextId = () => result.current.schedule.nextTask?.task.id ?? null;
+
+    await act(async () => {
+      await result.current.tasks.completeTask('first');
+    });
+    expect(nextId()).toBe('second');
+
+    await act(async () => {
+      await result.current.tasks.completeTask('second');
+      await result.current.tasks.completeTask('third');
+    });
+    expect(nextId()).toBeNull();
+
+    await act(async () => {
+      await result.current.tasks.markTaskUnfinished('first');
+    });
+    expect(nextId()).toBe('first');
   });
 });

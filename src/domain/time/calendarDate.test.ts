@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCalendarDate, toCalendarDate } from './calendarDate';
+import { isCalendarDate, isToday, toCalendarDate } from './calendarDate';
 
 describe('toCalendarDate', () => {
   it('gives the local calendar date of an instant as YYYY-MM-DD', () => {
@@ -23,4 +23,17 @@ describe('isCalendarDate', () => {
       expect(isCalendarDate(date)).toBe(false);
     },
   );
+});
+
+describe('isToday', () => {
+  const now = new Date(2026, 11, 3, 23, 59);
+
+  it('is true for the local calendar date of now', () => {
+    expect(isToday('2026-12-03', now)).toBe(true);
+  });
+
+  it('is false for the dates before and after', () => {
+    expect(isToday('2026-12-02', now)).toBe(false);
+    expect(isToday('2026-12-04', now)).toBe(false);
+  });
 });
