@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import { PersistenceError } from '../errors';
 import { SmartTaskManagerDb } from './db';
 import { DexieAvailabilityWindowRepository } from './DexieAvailabilityWindowRepository';
+import { DexieDailyScheduleRepository } from './DexieDailyScheduleRepository';
 
 function storedWindow(
   id: string,
@@ -12,6 +14,17 @@ function storedWindow(
   endTime: string,
 ): AvailabilityWindowRecord {
   return { id, date, startTime, endTime };
+}
+
+function storedSchedule(
+  date: string,
+  ...blocks: [taskId: string, startTime: string, endTime: string][]
+): DailyScheduleRecord {
+  return {
+    date,
+    generatedAt: '2026-12-03T08:00:00.000Z',
+    scheduledTasks: blocks.map(([taskId, startTime, endTime]) => ({ taskId, startTime, endTime })),
+  };
 }
 
 let databaseCount = 0;
@@ -37,6 +50,61 @@ afterEach(async () => {
 });
 
 describe('DexieAvailabilityWindowRepository', () => {
+  it('removes a window together with the schedule its rule rewrites, as read back through a fresh connection', async () => {
+    const database = freshDatabase();
+    const first = database.connect();
+    const morning = storedWindow('morning', '2026-12-03', '09:00', '12:00');
+    const afternoon = storedWindow('afternoon', '2026-12-03', '14:00', '16:00');
+    const windows = new DexieAvailabilityWindowRepository(first);
+    await windows.save(morning);
+    await windows.save(afternoon);
+    await new DexieDailyScheduleRepository(first).save(
+      storedSchedule('2026-12-03', ['a', '09:00', '10:00'], ['b', '14:00', '14:30']),
+    );
+    const updated = storedSchedule('2026-12-03', ['b', '14:00', '14:30']);
+
+    const written = await windows.delete('morning', (schedule, remaining) => {
+      // The rule receives the date's stored schedule and remaining windows.
+      expect(schedule?.scheduledTasks).toHaveLength(2);
+      expect(remaining).toEqual([afternoon]);
+      return [updated];
+    });
+    expect(written).toEqual([updated]);
+    first.close();
+
+    const reopened = database.connect();
+    expect(await new DexieAvailabilityWindowRepository(reopened).getByDate('2026-12-03')).toEqual([
+      afternoon,
+    ]);
+    expect(await new DexieDailyScheduleRepository(reopened).getByDate('2026-12-03')).toEqual(
+      updated,
+    );
+  });
+
+  it('keeps the window and the schedule when the removal fails midway', async () => {
+    const database = freshDatabase();
+    const first = database.connect();
+    const morning = storedWindow('morning', '2026-12-03', '09:00', '12:00');
+    const schedule = storedSchedule('2026-12-03', ['a', '09:00', '10:00']);
+    await new DexieAvailabilityWindowRepository(first).save(morning);
+    await new DexieDailyScheduleRepository(first).save(schedule);
+    // IndexedDB rejects a schedule without its `date` key, which aborts the transaction.
+    const unstorable = { scheduledTasks: [] } as unknown as DailyScheduleRecord;
+
+    await expect(
+      new DexieAvailabilityWindowRepository(first).delete('morning', () => [unstorable]),
+    ).rejects.toBeInstanceOf(PersistenceError);
+    first.close();
+
+    const reopened = database.connect();
+    expect(await new DexieAvailabilityWindowRepository(reopened).getByDate('2026-12-03')).toEqual([
+      morning,
+    ]);
+    expect(await new DexieDailyScheduleRepository(reopened).getByDate('2026-12-03')).toEqual(
+      schedule,
+    );
+  });
+
   it('keeps saved windows across a fresh database connection', async () => {
     const database = freshDatabase();
     const first = database.connect();

@@ -20,6 +20,7 @@ Rationale for each amendment: `docs/implementation.md` §2. The specifications b
 - **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked by the Domain Core's `rankTasks` at the provider's clock.
 - **No `refreshTasks` (§2.14):** tasks are read once at start-up; nothing else writes to IndexedDB while the app is open.
 - **Daily schedule (§2.16):** `useDailySchedule()` joins the selected date's stored schedule with the tasks and windows: `hasSchedule`, `scheduledItems`, `unscheduledItems` (with reasons), `isToday` and `nextTask` (§2.4), `isReady`, `error`, `generate()` (resolves to `generated` or `failed`, refused until everything was read), and `dismissError()`. `DailyScheduleRepository` has `getByDate` (`undefined` when none), `getFromDate` (that date and later, earliest first; read for the reservation rule, §2.3) and `save`; `generateDailySchedule` returns `{ schedule, unscheduledTasks }`, and the provider passes it, like `findUnscheduledTasks`, only the schedule candidates from `findScheduleCandidates` (§2.3).
+- **Plans stay consistent (§2.6, §2.17):** `TaskRepository.save`/`delete` and `AvailabilityWindowRepository.delete` take a Domain Core consistency rule, run it on the stored schedules inside the change's transaction, write its result with the change, and resolve to the rewritten schedules. `useTasks()` and `useAvailabilityWindows()` expose them as `updatedSchedules`, which `DailyScheduleProvider` holds in place of its copies.
 - **Availability windows (§2.15):** `useAvailabilityWindows()` holds the Plan view's `selectedDate` (starting on the provider clock's today) and that date's `windows`. `addWindow(input: WindowInput)` validates raw `HH:mm` input and resolves to `saved`, `invalid`, or `failed`; `removeWindow(id)` resolves to `removed` or `failed`; both are refused until `isReady`. `AvailabilityWindowRepository` has no `saveBulk`.
 
 ---
@@ -92,9 +93,10 @@ import {
 export interface TaskRepository {
   getAll(): Promise<TaskRecord[]>;
   getById(id: string): Promise<TaskRecord | null>;
-  save(task: TaskRecord): Promise<void>;
+  // Phase 3 (§2.17): the rule runs on the stored schedules in the same transaction
+  save(task: TaskRecord, updateSchedules?: ScheduleUpdate): Promise<DailyScheduleRecord[]>;
   saveBulk(tasks: TaskRecord[]): Promise<void>;
-  delete(id: string): Promise<void>;
+  delete(id: string, updateSchedules?: ScheduleUpdate): Promise<DailyScheduleRecord[]>;
 }
 
 /**
@@ -104,7 +106,7 @@ export interface AvailabilityWindowRepository {
   getByDate(date: string): Promise<AvailabilityWindowRecord[]>;
   save(window: AvailabilityWindowRecord): Promise<void>;
   // saveBulk removed in Phase 3 (§2.15)
-  delete(id: string): Promise<void>;
+  delete(id: string, updateSchedules?: WindowRemovalUpdate): Promise<DailyScheduleRecord[]>; // Phase 3 (§2.17)
 }
 
 /**
@@ -117,10 +119,13 @@ export interface DailyScheduleRepository {
   // delete removed in Phase 3 (§2.16): regenerating replaces a date's schedule
 }
 
-// Phase 3: the Seam also offers atomic operations that write a task deletion,
-// a task duration change, or a window removal together with the affected
-// daily schedules in one transaction (ADR-0002, Decision 7). Exact shape is
-// settled by the ticket that introduces it.
+// Phase 3 (§2.17): a task deletion, a task duration change, or a window
+// removal is written together with the affected daily schedules in one
+// transaction (ADR-0002, Decision 7). The Domain Core rule is passed in and
+// runs inside the transaction:
+// type ScheduleUpdate = (schedules: DailyScheduleRecord[]) => DailyScheduleRecord[];
+// type WindowRemovalUpdate = (schedule: DailyScheduleRecord | undefined,
+//   remainingWindows: AvailabilityWindowRecord[]) => DailyScheduleRecord[];
 ```
 
 #### B. Domain Core Contracts (`src/domain/`)
@@ -214,6 +219,7 @@ export interface UseTasksResult {
   deleteTask: (id: string) => Promise<DeleteTaskResult>; // Phase 3 (§2.12)
   completeTask: (id: string) => Promise<CompleteTaskResult>; // Phase 3 (§2.11)
   markTaskUnfinished: (id: string) => Promise<CompleteTaskResult>; // Phase 3 (§2.11)
+  updatedSchedules: DailyScheduleRecord[]; // Phase 3 (§2.17): rewritten by the last change
   dismissError: () => void; // Phase 3 (§2.10)
   // refreshTasks removed in Phase 3 (§2.14)
 }
@@ -237,6 +243,7 @@ export interface UseAvailabilityWindowsResult {
   error: Error | null; // message is user-facing
   addWindow: (input: WindowInput) => Promise<AddWindowResult>;
   removeWindow: (id: string) => Promise<RemoveWindowResult>;
+  updatedSchedules: DailyScheduleRecord[]; // Phase 3 (§2.17): rewritten by the last removal
   dismissError: () => void;
 }
 

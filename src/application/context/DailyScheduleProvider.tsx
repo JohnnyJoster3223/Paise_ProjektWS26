@@ -35,13 +35,34 @@ interface DailyScheduleProviderProps {
   children: ReactNode;
 }
 
-/** A date's stored schedule with the schedules that may reserve tasks, or the failure to read them. */
-interface LoadedSchedule {
-  date: CalendarDate;
-  status: 'ready' | 'failed';
-  schedule: DailyScheduleRecord | undefined;
-  /** The schedules of today and later dates, read with the date's schedule (docs/implementation.md §2.3). */
-  upcomingSchedules: DailyScheduleRecord[];
+/** A date's stored schedule, or the failure to read it. */
+type LoadedSchedule =
+  { status: 'ready'; schedule: DailyScheduleRecord | undefined } | { status: 'failed' };
+
+/** The schedules storage confirmed, by date; a date without an entry is loading. */
+type SchedulesByDate = Partial<Record<CalendarDate, LoadedSchedule>>;
+
+/** Holds the confirmed records in place of the dates' earlier schedules. */
+function withConfirmed(
+  held: SchedulesByDate,
+  confirmed: readonly DailyScheduleRecord[],
+): SchedulesByDate {
+  if (confirmed.length === 0) return held;
+  const next = { ...held };
+  for (const schedule of confirmed) {
+    next[schedule.date] = { status: 'ready', schedule };
+  }
+  return next;
+}
+
+/** Holds what a read returned, except for dates whose held schedule is already confirmed. */
+function withRead(held: SchedulesByDate, read: SchedulesByDate): SchedulesByDate {
+  const next = { ...held };
+  for (const [date, loaded] of Object.entries(read) as [CalendarDate, LoadedSchedule][]) {
+    // A write confirmed while the read was under way is newer than what it read.
+    if (next[date]?.status !== 'ready') next[date] = loaded;
+  }
+  return next;
 }
 
 /**
@@ -56,10 +77,16 @@ export function DailyScheduleProvider({
   clock = systemClock,
   children,
 }: DailyScheduleProviderProps) {
-  const { tasks, isReady: tasksReady } = useTasks();
-  const { selectedDate, windows, isReady: windowsReady } = useAvailabilityWindows();
-  // Read for another date than the selected one means the selected date is loading.
-  const [loaded, setLoaded] = useState<LoadedSchedule | null>(null);
+  const { tasks, isReady: tasksReady, updatedSchedules: updatedByTasks } = useTasks();
+  const {
+    selectedDate,
+    windows,
+    isReady: windowsReady,
+    updatedSchedules: updatedByWindows,
+  } = useAvailabilityWindows();
+  // Every write here or in the task and availability providers is confirmed
+  // into this map, so a held schedule is never older than storage.
+  const [schedules, setSchedules] = useState<SchedulesByDate>({});
   // An error belongs to the date it happened on.
   const [failure, setFailure] = useState<{ date: CalendarDate; error: Error } | null>(null);
 
@@ -72,16 +99,16 @@ export function DailyScheduleProvider({
     ]).then(
       ([schedule, upcomingSchedules]) => {
         if (cancelled) return;
-        setLoaded({ date: selectedDate, status: 'ready', schedule, upcomingSchedules });
+        // The upcoming schedules are held too: they decide which tasks are reserved (§2.3).
+        const read: SchedulesByDate = { [selectedDate]: { status: 'ready', schedule } };
+        for (const upcoming of upcomingSchedules) {
+          read[upcoming.date] = { status: 'ready', schedule: upcoming };
+        }
+        setSchedules((held) => withRead(held, read));
       },
       () => {
         if (cancelled) return;
-        setLoaded({
-          date: selectedDate,
-          status: 'failed',
-          schedule: undefined,
-          upcomingSchedules: [],
-        });
+        setSchedules((held) => withRead(held, { [selectedDate]: { status: 'failed' } }));
         setFailure({ date: selectedDate, error: new Error(LOAD_FAILED_MESSAGE) });
       },
     );
@@ -90,11 +117,30 @@ export function DailyScheduleProvider({
     };
   }, [scheduleRepository, selectedDate, clock]);
 
-  const current = loaded?.date === selectedDate ? loaded : null;
-  const isLoading = current === null;
+  // A task or window change rewrote stored schedules in its own transaction
+  // (docs/implementation.md §2.17); hold the new versions as soon as they arrive
+  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes).
+  const [heldUpdates, setHeldUpdates] = useState([updatedByTasks, updatedByWindows]);
+  if (heldUpdates[0] !== updatedByTasks || heldUpdates[1] !== updatedByWindows) {
+    const arrived = [updatedByTasks, updatedByWindows].filter(
+      (updates, index) => updates !== heldUpdates[index],
+    );
+    setHeldUpdates([updatedByTasks, updatedByWindows]);
+    setSchedules((held) => withConfirmed(held, arrived.flat()));
+  }
+
+  const current = schedules[selectedDate];
+  const isLoading = current === undefined;
   const isReady = current?.status === 'ready';
-  const schedule = current?.schedule;
-  const upcomingSchedules = current?.upcomingSchedules;
+  const schedule = current?.status === 'ready' ? current.schedule : undefined;
+  // Every confirmed schedule held; findScheduleCandidates ignores past dates and the selected one.
+  const upcomingSchedules = useMemo(
+    () =>
+      Object.values(schedules).flatMap((loaded) =>
+        loaded?.status === 'ready' && loaded.schedule !== undefined ? [loaded.schedule] : [],
+      ),
+    [schedules],
+  );
   const error = failure?.date === selectedDate ? failure.error : null;
 
   const generate = useCallback(async (): Promise<GenerateScheduleResult> => {
@@ -103,7 +149,7 @@ export function DailyScheduleProvider({
       return { status: 'failed' };
     }
     const now = clock();
-    const candidates = findScheduleCandidates(tasks, upcomingSchedules ?? [], selectedDate, now);
+    const candidates = findScheduleCandidates(tasks, upcomingSchedules, selectedDate, now);
     const { schedule: generated } = generateDailySchedule(candidates, windows, selectedDate, now);
     try {
       await scheduleRepository.save(generated);
@@ -111,10 +157,7 @@ export function DailyScheduleProvider({
       setFailure({ date: selectedDate, error: new Error(SAVE_FAILED_MESSAGE) });
       return { status: 'failed' };
     }
-    // The user may have picked another date while storage answered.
-    setLoaded((latest) =>
-      latest?.date === generated.date ? { ...latest, schedule: generated } : latest,
-    );
+    setSchedules((held) => withConfirmed(held, [generated]));
     setFailure(null);
     return { status: 'generated' };
   }, [
@@ -134,7 +177,7 @@ export function DailyScheduleProvider({
   const tasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
 
   const scheduledItems = useMemo<ScheduledItem[]>(() => {
-    // Until the tasks are read, every block would look like one of a deleted task.
+    // Until the tasks are read, every allocation would look like one of a deleted task.
     if (!tasksReady) return [];
     return (schedule?.scheduledTasks ?? []).flatMap((allocation) => {
       const task = tasksById.get(allocation.taskId);
@@ -150,7 +193,7 @@ export function DailyScheduleProvider({
     const now = clock();
     const scheduledIds = new Set(schedule.scheduledTasks.map((allocation) => allocation.taskId));
     // A task reserved by another date is not unscheduled here (docs/implementation.md §2.3).
-    const candidates = findScheduleCandidates(tasks, upcomingSchedules ?? [], selectedDate, now);
+    const candidates = findScheduleCandidates(tasks, upcomingSchedules, selectedDate, now);
     return findUnscheduledTasks(candidates, scheduledIds, windows, now).map(
       ({ taskId, reason }) => ({ task: tasksById.get(taskId)!, reason }),
     );

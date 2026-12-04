@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import type { TaskRecord } from '@/domain/models/task';
 import { rankTasks } from '@/domain/priority/calculatePriority';
+import {
+  removeTaskFromSchedules,
+  schedulesAfterTaskEdit,
+} from '@/domain/scheduling/scheduleConsistency';
 import { editTask } from '@/domain/tasks/editTask';
 import { newTask } from '@/domain/tasks/newTask';
 import { setTaskCompletion } from '@/domain/tasks/setTaskCompletion';
 import { validateTaskInput, type TaskInput } from '@/domain/tasks/validateTaskInput';
-import type { TaskRepository } from '@/repositories/interfaces';
+import type { ScheduleUpdate, TaskRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
 import {
   TasksContext,
@@ -42,6 +47,7 @@ export function TasksProvider({
   const [isLoading, setIsLoading] = useState(true);
   const [isReady, setIsReady] = useState(false);
   const [error, setError] = useState<Error | null>(null);
+  const [updatedSchedules, setUpdatedSchedules] = useState<DailyScheduleRecord[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,16 +93,22 @@ export function TasksProvider({
     [taskRepository, clock, isReady],
   );
 
-  /** Saves a changed version of a held task, then puts it in place of the old one. */
+  /**
+   * Saves a changed version of a held task, then puts it in place of the old
+   * one. The repository applies `updateSchedules` to the stored schedules in
+   * the same transaction (docs/implementation.md §2.17).
+   */
   const saveReplacement = useCallback(
-    async (task: TaskRecord): Promise<CompleteTaskResult> => {
+    async (task: TaskRecord, updateSchedules?: ScheduleUpdate): Promise<CompleteTaskResult> => {
+      let updated: DailyScheduleRecord[];
       try {
-        await taskRepository.save(task);
+        updated = await taskRepository.save(task, updateSchedules);
       } catch {
         setError(new Error(SAVE_FAILED_MESSAGE));
         return { status: 'failed' };
       }
       setTasks((latest) => latest.map((existing) => (existing.id === task.id ? task : existing)));
+      if (updated.length > 0) setUpdatedSchedules(updated);
       setError(null);
       return { status: 'saved', task };
     },
@@ -113,7 +125,10 @@ export function TasksProvider({
       if (!validation.ok) {
         return { status: 'invalid', errors: validation.errors };
       }
-      return saveReplacement(editTask(current, validation.value, clock()));
+      const edited = editTask(current, validation.value, clock());
+      return saveReplacement(edited, (schedules) =>
+        schedulesAfterTaskEdit(schedules, current, edited),
+      );
     },
     [saveReplacement, clock, isReady, tasks],
   );
@@ -123,13 +138,17 @@ export function TasksProvider({
       if (!isReady) {
         return { status: 'failed' };
       }
+      let updated: DailyScheduleRecord[];
       try {
-        await taskRepository.delete(id);
+        updated = await taskRepository.delete(id, (schedules) =>
+          removeTaskFromSchedules(schedules, id),
+        );
       } catch {
         setError(new Error(DELETE_FAILED_MESSAGE));
         return { status: 'failed' };
       }
       setTasks((latest) => latest.filter((task) => task.id !== id));
+      if (updated.length > 0) setUpdatedSchedules(updated);
       setError(null);
       return { status: 'deleted' };
     },
@@ -177,6 +196,7 @@ export function TasksProvider({
       deleteTask,
       completeTask,
       markTaskUnfinished,
+      updatedSchedules,
       dismissError,
     }),
     [
@@ -191,6 +211,7 @@ export function TasksProvider({
       deleteTask,
       completeTask,
       markTaskUnfinished,
+      updatedSchedules,
       dismissError,
     ],
   );

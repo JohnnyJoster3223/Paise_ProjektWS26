@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import type { RankedTask } from '@/domain/priority/calculatePriority';
 import type { TaskRecord } from '@/domain/models/task';
 import type { TaskInput, TaskInputErrors } from '@/domain/tasks/validateTaskInput';
@@ -30,14 +31,22 @@ export interface UseTasksResult {
   error: Error | null;
   /** Validates and saves a new task; state changes only after storage confirms. */
   createTask: (input: TaskInput) => Promise<SaveTaskResult>;
-  /** Validates and saves changes to a task, with the same rules as creation. */
+  /**
+   * Validates and saves changes to a task, with the same rules as creation; a
+   * changed duration takes the task out of the schedules holding it.
+   */
   updateTask: (id: string, input: TaskInput) => Promise<SaveTaskResult>;
-  /** Deletes a task; state changes only after storage confirms. */
+  /** Deletes a task and removes it from every daily schedule; state changes only after storage confirms. */
   deleteTask: (id: string) => Promise<DeleteTaskResult>;
   /** Marks an unfinished task completed; state changes only after storage confirms. */
   completeTask: (id: string) => Promise<CompleteTaskResult>;
   /** Marks a completed task unfinished again (undo); state changes only after storage confirms. */
   markTaskUnfinished: (id: string) => Promise<CompleteTaskResult>;
+  /**
+   * The daily schedules the last change rewrote, as storage confirmed them
+   * (docs/implementation.md §2.17); the schedule provider shows them in place of its copy.
+   */
+  updatedSchedules: DailyScheduleRecord[];
   dismissError: () => void;
 }
 

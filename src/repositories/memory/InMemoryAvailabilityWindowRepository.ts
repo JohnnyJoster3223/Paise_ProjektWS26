@@ -1,7 +1,9 @@
 import { compareWindowsByStart } from '@/domain/availability/compareWindowsByStart';
 import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import { PersistenceError } from '../errors';
-import type { AvailabilityWindowRepository } from '../interfaces';
+import type { AvailabilityWindowRepository, WindowRemovalUpdate } from '../interfaces';
+import { InMemoryDailyScheduleRepository } from './InMemoryDailyScheduleRepository';
 
 export interface InMemoryAvailabilityWindowRepositoryOptions {
   /** Records the repository starts with. */
@@ -10,6 +12,11 @@ export interface InMemoryAvailabilityWindowRepositoryOptions {
   failReads?: boolean;
   /** Reject every write with a `PersistenceError`, leaving the stored records untouched. */
   failWrites?: boolean;
+  /**
+   * The schedules a write's consistency rule reads and rewrites, in the same
+   * simulated transaction; defaults to an empty store of its own.
+   */
+  scheduleRepository?: InMemoryDailyScheduleRepository;
 }
 
 /**
@@ -21,10 +28,12 @@ export class InMemoryAvailabilityWindowRepository implements AvailabilityWindowR
   failReads: boolean;
   failWrites: boolean;
   private readonly windows = new Map<string, AvailabilityWindowRecord>();
+  private readonly scheduleRepository: InMemoryDailyScheduleRepository;
 
   constructor(options: InMemoryAvailabilityWindowRepositoryOptions = {}) {
     this.failReads = options.failReads ?? false;
     this.failWrites = options.failWrites ?? false;
+    this.scheduleRepository = options.scheduleRepository ?? new InMemoryDailyScheduleRepository();
     for (const availabilityWindow of options.windows ?? []) {
       this.windows.set(availabilityWindow.id, structuredClone(availabilityWindow));
     }
@@ -47,10 +56,24 @@ export class InMemoryAvailabilityWindowRepository implements AvailabilityWindowR
     this.windows.set(availabilityWindow.id, structuredClone(availabilityWindow));
   }
 
-  async delete(id: string): Promise<void> {
+  async delete(id: string, updateSchedules?: WindowRemovalUpdate): Promise<DailyScheduleRecord[]> {
     if (this.failWrites) {
       throw new PersistenceError('Simulated write failure.');
     }
-    this.windows.delete(id);
+    const removed = this.windows.get(id);
+    const change = () => this.windows.delete(id);
+    if (removed === undefined || updateSchedules === undefined) {
+      return this.scheduleRepository.writeWithChange(change);
+    }
+    const remaining = [...this.windows.values()]
+      .filter((window) => window.date === removed.date && window.id !== id)
+      .sort(compareWindowsByStart)
+      .map((window) => structuredClone(window));
+    return this.scheduleRepository.writeWithChange(change, (schedules) =>
+      updateSchedules(
+        schedules.find((schedule) => schedule.date === removed.date),
+        remaining,
+      ),
+    );
   }
 }

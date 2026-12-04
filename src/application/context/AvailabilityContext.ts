@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import type { CalendarDate } from '@/domain/time/calendarDate';
 import type { WindowInput, WindowInputErrors } from '@/domain/availability/validateWindowInput';
 
@@ -27,8 +28,16 @@ export interface UseAvailabilityWindowsResult {
   error: Error | null;
   /** Validates and saves a window on the selected date; state changes only after storage confirms. */
   addWindow: (input: WindowInput) => Promise<AddWindowResult>;
-  /** Removes a window; state changes only after storage confirms. */
+  /**
+   * Removes a window and takes the allocations lying in it out of the date's
+   * schedule; state changes only after storage confirms.
+   */
   removeWindow: (id: string) => Promise<RemoveWindowResult>;
+  /**
+   * The daily schedules the last change rewrote, as storage confirmed them
+   * (docs/implementation.md §2.17); the schedule provider shows them in place of its copy.
+   */
+  updatedSchedules: DailyScheduleRecord[];
   dismissError: () => void;
 }
 

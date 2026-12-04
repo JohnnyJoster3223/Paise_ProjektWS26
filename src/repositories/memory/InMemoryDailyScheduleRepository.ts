@@ -1,6 +1,6 @@
 import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import { PersistenceError } from '../errors';
-import type { DailyScheduleRepository } from '../interfaces';
+import type { DailyScheduleRepository, ScheduleUpdate } from '../interfaces';
 
 export interface InMemoryDailyScheduleRepositoryOptions {
   /** Records the repository starts with. */
@@ -57,5 +57,29 @@ export class InMemoryDailyScheduleRepository implements DailyScheduleRepository 
       throw new PersistenceError('Simulated write failure.');
     }
     this.schedules.set(schedule.date, structuredClone(schedule));
+  }
+
+  /**
+   * Mirrors a storage transaction for the task and window repositories: reads
+   * the stored schedules, applies `update`, then runs `change` and stores the
+   * updated schedules. When storage fails, neither is applied (ADR-0002,
+   * Decision 7).
+   */
+  writeWithChange(change: () => void, update?: ScheduleUpdate): DailyScheduleRecord[] {
+    if (update !== undefined && this.failReads) {
+      throw new PersistenceError('Simulated read failure.');
+    }
+    if (this.failWrites) {
+      throw new PersistenceError('Simulated write failure.');
+    }
+    const stored = [...this.schedules.values()]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((schedule) => structuredClone(schedule));
+    const updated = update === undefined ? [] : update(stored);
+    change();
+    for (const schedule of updated) {
+      this.schedules.set(schedule.date, structuredClone(schedule));
+    }
+    return updated;
   }
 }

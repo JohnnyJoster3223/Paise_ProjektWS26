@@ -3,6 +3,8 @@ import { compareWindowsByStart } from '@/domain/availability/compareWindowsBySta
 import { newAvailabilityWindow } from '@/domain/availability/newAvailabilityWindow';
 import { validateWindowInput, type WindowInput } from '@/domain/availability/validateWindowInput';
 import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
+import { scheduleAfterWindowRemoval } from '@/domain/scheduling/scheduleConsistency';
 import { isCalendarDate, toCalendarDate, type CalendarDate } from '@/domain/time/calendarDate';
 import type { AvailabilityWindowRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
@@ -52,6 +54,7 @@ export function AvailabilityProvider({
   // "Today" is read once, through the injected clock (docs/implementation.md §2.7).
   const [day, setDay] = useState<SelectedDay>(() => loadingDay(toCalendarDate(clock())));
   const [error, setError] = useState<Error | null>(null);
+  const [updatedSchedules, setUpdatedSchedules] = useState<DailyScheduleRecord[]>([]);
   const selectedDate = day.date;
 
   useEffect(() => {
@@ -120,8 +123,10 @@ export function AvailabilityProvider({
       if (!isReady) {
         return { status: 'failed' };
       }
+      let updated: DailyScheduleRecord[];
       try {
-        await windowRepository.delete(id);
+        // The rule runs on the stored schedule and windows, inside the transaction (§2.17).
+        updated = await windowRepository.delete(id, scheduleAfterWindowRemoval);
       } catch {
         setError(new Error(REMOVE_FAILED_MESSAGE));
         return { status: 'failed' };
@@ -130,6 +135,7 @@ export function AvailabilityProvider({
         ...current,
         windows: current.windows.filter((existing) => existing.id !== id),
       }));
+      if (updated.length > 0) setUpdatedSchedules(updated);
       setError(null);
       return { status: 'removed' };
     },
@@ -148,9 +154,20 @@ export function AvailabilityProvider({
       error,
       addWindow,
       removeWindow,
+      updatedSchedules,
       dismissError,
     }),
-    [selectedDate, selectDate, day, isReady, error, addWindow, removeWindow, dismissError],
+    [
+      selectedDate,
+      selectDate,
+      day,
+      isReady,
+      error,
+      addWindow,
+      removeWindow,
+      updatedSchedules,
+      dismissError,
+    ],
   );
 
   return <AvailabilityContext value={state}>{children}</AvailabilityContext>;
