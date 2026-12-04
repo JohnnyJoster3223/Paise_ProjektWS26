@@ -17,6 +17,8 @@ export interface TaskStore {
 
 /** The stored availability windows, inside one unit of work. */
 export interface WindowStore {
+  /** All windows, earliest date first, then earliest start, then earliest end. */
+  getAll(): Promise<AvailabilityWindowRecord[]>;
   /** The windows on this date, earliest start first, then earliest end. */
   getByDate(date: CalendarDate): Promise<AvailabilityWindowRecord[]>;
   /** The window with this id; undefined when there is none. */

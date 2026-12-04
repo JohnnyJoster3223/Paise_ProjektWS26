@@ -1,6 +1,6 @@
 import { PersistenceError } from '../errors';
 import type { PlanStorage, PlanStores, TransactionMode } from '../planStorage';
-import { byWindowStart } from '../recordOrder';
+import { byWindowDateAndStart, byWindowStart } from '../recordOrder';
 import type { SmartTaskManagerDb } from './db';
 import { translateErrors } from './translateErrors';
 
@@ -25,6 +25,10 @@ export class DexiePlanStorage implements PlanStorage {
         delete: (id) => translateErrors('delete the task', () => db.tasks.delete(id)),
       },
       windows: {
+        getAll: () =>
+          translateErrors('read the availability windows', async () =>
+            (await db.availabilityWindows.toArray()).sort(byWindowDateAndStart),
+          ),
         getByDate: (date) =>
           translateErrors('read the availability windows', async () =>
             (await db.availabilityWindows.where('date').equals(date).toArray()).sort(byWindowStart),
