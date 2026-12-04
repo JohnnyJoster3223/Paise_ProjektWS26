@@ -176,6 +176,27 @@ export function describePlanStorageContract(
         ).toEqual([shortMorning, longMorning, afternoon]);
       });
 
+      it('reads every window, earliest date first, then earliest start, then earliest end', async () => {
+        const { storage, reopen } = createHarness();
+        const laterDate = availabilityWindow('a', '2026-12-04', '08:00', '09:00');
+        const afternoon = availabilityWindow('b', '2026-12-03', '14:00', '16:00');
+        const longMorning = availabilityWindow('c', '2026-12-03', '09:00', '12:00');
+        const shortMorning = availabilityWindow('d', '2026-12-03', '09:00', '10:00');
+
+        await storage.transaction(async ({ windows }) => {
+          for (const window of [laterDate, afternoon, longMorning, shortMorning]) {
+            await windows.put(window);
+          }
+        });
+
+        expect(await reopen().transaction(({ windows }) => windows.getAll(), 'read')).toEqual([
+          shortMorning,
+          longMorning,
+          afternoon,
+          laterDate,
+        ]);
+      });
+
       it('reads a window by id, and nothing for an unknown id or a date without windows', async () => {
         const { storage, reopen } = createHarness();
         const saved = availabilityWindow('a', '2026-12-03', '09:00', '10:00');

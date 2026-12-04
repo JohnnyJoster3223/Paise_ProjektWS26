@@ -22,3 +22,11 @@ export function byWindowStart(a: AvailabilityWindowRecord, b: AvailabilityWindow
     a.id.localeCompare(b.id)
   );
 }
+
+/** Earliest date first, then as `byWindowStart`. `YYYY-MM-DD` strings sort like the dates they name. */
+export function byWindowDateAndStart(
+  a: AvailabilityWindowRecord,
+  b: AvailabilityWindowRecord,
+): number {
+  return a.date.localeCompare(b.date) || byWindowStart(a, b);
+}

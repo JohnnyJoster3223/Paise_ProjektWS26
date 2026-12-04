@@ -3,7 +3,7 @@ import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import type { TaskRecord } from '@/domain/models/task';
 import { PersistenceError } from '../errors';
 import type { PlanStorage, PlanStores, TransactionMode } from '../planStorage';
-import { byCreatedAt, byWindowStart } from '../recordOrder';
+import { byCreatedAt, byWindowDateAndStart, byWindowStart } from '../recordOrder';
 
 interface Records {
   tasks: Map<string, TaskRecord>;
@@ -75,6 +75,7 @@ export class InMemoryPlanStorage implements PlanStorage {
         delete: (id) => write(() => records.tasks.delete(id)),
       },
       windows: {
+        getAll: () => read(() => [...records.windows.values()].sort(byWindowDateAndStart)),
         getByDate: (date) =>
           read(() =>
             [...records.windows.values()]

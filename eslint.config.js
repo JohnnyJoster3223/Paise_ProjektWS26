@@ -36,6 +36,9 @@ const domainImportRestrictions = (extraAllowed) => ({
 
 const TESTS = 'src/**/*.test.{ts,tsx}';
 
+// The Plan module's folder; only its entry point is importable from outside.
+const PLAN_MODULE = 'src/application/plan';
+
 // Storage boundary for the Presentation and Application tiers: only the
 // composition root (src/main.tsx) picks the Dexie adapters.
 const storageRestrictions = (subject, extraPatterns) => ({
@@ -151,6 +154,29 @@ export default defineConfig([
     // Presentation and Application tests may wire in the in-memory repositories.
     files: ['src/components/**/*.test.{ts,tsx}', 'src/application/**/*.test.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', storageRestrictions('Tests', [])] },
+  },
+  {
+    // The Plan module's internals stay behind its entry point (#43). A separate
+    // rule from `no-restricted-imports`, so this block may overlap the tier
+    // blocks above without replacing their options.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [`${PLAN_MODULE}/**`],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Any path into the folder (`@/application/plan/x`, or `../plan/x`
+              // from a sibling Application folder), except the entry point
+              // itself (`@/application/plan`, `.../plan/index`).
+              regex: '((^|/)application/|^(\.\./)+)plan/(?!index$)',
+              message: 'Import the Plan module only through its entry point, @/application/plan.',
+            },
+          ],
+        },
+      ],
+    },
   },
   {
     files: ['*.{js,ts}'],
