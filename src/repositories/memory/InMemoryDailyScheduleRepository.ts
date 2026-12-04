@@ -7,22 +7,26 @@ export interface InMemoryDailyScheduleRepositoryOptions {
   schedules?: DailyScheduleRecord[];
   /** Reject every read with a `PersistenceError`. */
   failReads?: boolean;
+  /** Reject only `getFromDate` with a `PersistenceError`, so a date's own schedule still reads. */
+  failReadsFromDate?: boolean;
   /** Reject every write with a `PersistenceError`, leaving the stored records untouched. */
   failWrites?: boolean;
 }
 
 /**
  * Daily schedule repository held in memory, for tests. Records are copied on
- * the way in and out, like real storage. `failReads` / `failWrites` can be
+ * the way in and out, like real storage. `failReads` / `failReadsFromDate` / `failWrites` can be
  * switched at any time to simulate storage failures (NFR-04).
  */
 export class InMemoryDailyScheduleRepository implements DailyScheduleRepository {
   failReads: boolean;
+  failReadsFromDate: boolean;
   failWrites: boolean;
   private readonly schedules = new Map<string, DailyScheduleRecord>();
 
   constructor(options: InMemoryDailyScheduleRepositoryOptions = {}) {
     this.failReads = options.failReads ?? false;
+    this.failReadsFromDate = options.failReadsFromDate ?? false;
     this.failWrites = options.failWrites ?? false;
     for (const schedule of options.schedules ?? []) {
       this.schedules.set(schedule.date, structuredClone(schedule));
@@ -35,6 +39,17 @@ export class InMemoryDailyScheduleRepository implements DailyScheduleRepository 
     }
     const schedule = this.schedules.get(date);
     return schedule === undefined ? undefined : structuredClone(schedule);
+  }
+
+  async getFromDate(date: string): Promise<DailyScheduleRecord[]> {
+    if (this.failReads || this.failReadsFromDate) {
+      throw new PersistenceError('Simulated read failure.');
+    }
+    // `YYYY-MM-DD` strings sort like the dates they name.
+    return [...this.schedules.values()]
+      .filter((schedule) => schedule.date >= date)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((schedule) => structuredClone(schedule));
   }
 
   async save(schedule: DailyScheduleRecord): Promise<void> {

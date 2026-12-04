@@ -36,6 +36,8 @@ export interface AvailabilityWindowRepository {
 export interface DailyScheduleRepository {
   /** The schedule generated for this calendar date (`YYYY-MM-DD`); undefined when there is none. */
   getByDate(date: string): Promise<DailyScheduleRecord | undefined>;
+  /** The schedules of this calendar date (`YYYY-MM-DD`) and every later one, earliest first. */
+  getFromDate(date: string): Promise<DailyScheduleRecord[]>;
   /** Stores the schedule as the date's only one, replacing any previous schedule of that date. */
   save(schedule: DailyScheduleRecord): Promise<void>;
 }

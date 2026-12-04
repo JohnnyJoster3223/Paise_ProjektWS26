@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
+import { findScheduleCandidates } from '@/domain/scheduling/findScheduleCandidates';
 import {
   findUnscheduledTasks,
   generateDailySchedule,
 } from '@/domain/scheduling/generateDailySchedule';
-import type { CalendarDate } from '@/domain/time/calendarDate';
+import { toCalendarDate, type CalendarDate } from '@/domain/time/calendarDate';
 import type { DailyScheduleRepository } from '@/repositories/interfaces';
 import { systemClock, type Clock } from '../clock';
 import { useAvailabilityWindows } from '../hooks/useAvailabilityWindows';
@@ -29,11 +30,13 @@ interface DailyScheduleProviderProps {
   children: ReactNode;
 }
 
-/** A date's stored schedule, or the failure to read it. */
+/** A date's stored schedule with the schedules that may reserve tasks, or the failure to read them. */
 interface LoadedSchedule {
   date: CalendarDate;
   status: 'ready' | 'failed';
   schedule: DailyScheduleRecord | undefined;
+  /** The schedules of today and later dates, read with the date's schedule (docs/implementation.md §2.3). */
+  upcomingSchedules: DailyScheduleRecord[];
 }
 
 /**
@@ -57,26 +60,36 @@ export function DailyScheduleProvider({
 
   useEffect(() => {
     let cancelled = false;
-    scheduleRepository.getByDate(selectedDate).then(
-      (schedule) => {
+    Promise.all([
+      scheduleRepository.getByDate(selectedDate),
+      // Schedules of past dates reserve nothing, so only today's and later ones are read.
+      scheduleRepository.getFromDate(toCalendarDate(clock())),
+    ]).then(
+      ([schedule, upcomingSchedules]) => {
         if (cancelled) return;
-        setLoaded({ date: selectedDate, status: 'ready', schedule });
+        setLoaded({ date: selectedDate, status: 'ready', schedule, upcomingSchedules });
       },
       () => {
         if (cancelled) return;
-        setLoaded({ date: selectedDate, status: 'failed', schedule: undefined });
+        setLoaded({
+          date: selectedDate,
+          status: 'failed',
+          schedule: undefined,
+          upcomingSchedules: [],
+        });
         setFailure({ date: selectedDate, error: new Error(LOAD_FAILED_MESSAGE) });
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [scheduleRepository, selectedDate]);
+  }, [scheduleRepository, selectedDate, clock]);
 
   const current = loaded?.date === selectedDate ? loaded : null;
   const isLoading = current === null;
   const isReady = current?.status === 'ready';
   const schedule = current?.schedule;
+  const upcomingSchedules = current?.upcomingSchedules;
   const error = failure?.date === selectedDate ? failure.error : null;
 
   const generate = useCallback(async (): Promise<GenerateScheduleResult> => {
@@ -84,7 +97,9 @@ export function DailyScheduleProvider({
       // Generating without everything loaded would store a schedule that ignores some of it.
       return { status: 'failed' };
     }
-    const { schedule: generated } = generateDailySchedule(tasks, windows, selectedDate, clock());
+    const now = clock();
+    const candidates = findScheduleCandidates(tasks, upcomingSchedules ?? [], selectedDate, now);
+    const { schedule: generated } = generateDailySchedule(candidates, windows, selectedDate, now);
     try {
       await scheduleRepository.save(generated);
     } catch {
@@ -97,7 +112,17 @@ export function DailyScheduleProvider({
     );
     setFailure(null);
     return { status: 'generated' };
-  }, [isReady, tasksReady, windowsReady, tasks, windows, selectedDate, clock, scheduleRepository]);
+  }, [
+    isReady,
+    tasksReady,
+    windowsReady,
+    tasks,
+    upcomingSchedules,
+    windows,
+    selectedDate,
+    clock,
+    scheduleRepository,
+  ]);
 
   const dismissError = useCallback(() => setFailure(null), []);
 
@@ -117,11 +142,24 @@ export function DailyScheduleProvider({
   const unscheduledItems = useMemo<UnscheduledItem[]>(() => {
     // Without a schedule nothing "did not fit"; without every input the reason would be a guess.
     if (schedule === undefined || !tasksReady || !windowsReady) return [];
+    const now = clock();
     const scheduledIds = new Set(schedule.scheduledTasks.map((allocation) => allocation.taskId));
-    return findUnscheduledTasks(tasks, scheduledIds, windows, clock()).map(
+    // A task reserved by another date is not unscheduled here (docs/implementation.md §2.3).
+    const candidates = findScheduleCandidates(tasks, upcomingSchedules ?? [], selectedDate, now);
+    return findUnscheduledTasks(candidates, scheduledIds, windows, now).map(
       ({ taskId, reason }) => ({ task: tasksById.get(taskId)!, reason }),
     );
-  }, [schedule, tasks, tasksById, windows, tasksReady, windowsReady, clock]);
+  }, [
+    schedule,
+    upcomingSchedules,
+    selectedDate,
+    tasks,
+    tasksById,
+    windows,
+    tasksReady,
+    windowsReady,
+    clock,
+  ]);
 
   const state = useMemo<UseDailyScheduleResult>(
     () => ({
