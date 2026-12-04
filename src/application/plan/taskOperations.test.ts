@@ -261,6 +261,20 @@ describe('Plan: a failed write (NFR-04)', () => {
     },
   );
 
+  it('fails an edit whose task was deleted before it ran, setting error and storing nothing', async () => {
+    const { plan, stored, held } = await loadedPlan({ tasks: [task('a')] });
+
+    const [, edited] = await Promise.all([
+      plan.deleteTask('a'),
+      plan.updateTask('a', input({ title: 'Renamed' })),
+    ]);
+
+    expect(edited).toEqual({ status: 'failed' });
+    expect(plan.getSnapshot().error?.message).toMatch(/could not be saved/);
+    expect(held().tasks).toEqual([]);
+    expect((await stored()).tasks).toEqual([]);
+  });
+
   it('clears the error on the next confirmed change', async () => {
     const { plan, storage } = await loadedPlan({ tasks: [task('a')] });
     storage.failWrites = true;

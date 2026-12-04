@@ -27,15 +27,15 @@ export async function write<T>(
   failedMessage: string,
   work: (stores: PlanStores) => Promise<UnitOfWorkResult<T>>,
 ): Promise<WriteOutcome<T>> {
-  let done: UnitOfWorkResult<T>;
+  let stored: UnitOfWorkResult<T>;
   try {
-    done = await storage.transaction(work);
+    stored = await storage.transaction(work);
   } catch {
     state.fail(failedMessage);
     return { ok: false };
   }
-  state.commit(done.committed);
-  return { ok: true, result: done.result };
+  state.commit(stored.committed);
+  return { ok: true, result: stored.result };
 }
 
 /** True once the start-up load succeeded; every operation is refused until then. */

@@ -170,7 +170,7 @@ export default defineConfig([
               // Any path into the folder (`@/application/plan/x`, or `../plan/x`
               // from a sibling Application folder), except the entry point
               // itself (`@/application/plan`, `.../plan/index`).
-              regex: '((^|/)application|^(\.\./)+)plan/(?!index$)',
+              regex: '((^|/)application/|^(\.\./)+)plan/(?!index$)',
               message: 'Import the Plan module only through its entry point, @/application/plan.',
             },
           ],

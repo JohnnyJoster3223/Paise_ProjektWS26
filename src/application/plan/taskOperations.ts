@@ -30,14 +30,15 @@ export interface TaskOperations {
 }
 
 export function taskOperations(context: OperationContext): TaskOperations {
-  const held = (id: string) =>
+  const heldTask = (id: string) =>
     context.state.getSnapshot().records.tasks.find((task) => task.id === id);
 
   /** Stores the changed version of the stored task, with the schedules the change rewrites. */
   async function saveChanged(id: string, change: (stored: TaskRecord) => TaskRecord) {
     const outcome = await write(context, MESSAGES.saveTaskFailed, async ({ tasks, schedules }) => {
       const stored = await tasks.getById(id);
-      if (stored === undefined) return { result: undefined, committed: {} };
+      // Deleted by a transaction that resolved first: nothing to save.
+      if (stored === undefined) throw new Error(`Task ${id} no longer exists.`);
       const changed = change(stored);
       const rewritten = schedulesAfterTaskEdit(await schedules.getAll(), stored, changed);
       await tasks.put(changed);
@@ -50,7 +51,7 @@ export function taskOperations(context: OperationContext): TaskOperations {
   }
 
   async function saveCompletion(id: string, isCompleted: boolean): Promise<CompleteTaskOutcome> {
-    const current = held(id);
+    const current = heldTask(id);
     if (!isReady(context) || current === undefined) return FAILED;
     // A view that was out of date asked for the state the task already has.
     if (current.isCompleted === isCompleted) return { status: 'saved', task: current };
@@ -72,7 +73,7 @@ export function taskOperations(context: OperationContext): TaskOperations {
     },
 
     async updateTask(id, input) {
-      if (!isReady(context) || held(id) === undefined) return FAILED;
+      if (!isReady(context) || heldTask(id) === undefined) return FAILED;
       const validation = validateTaskInput(input);
       if (!validation.ok) return { status: 'invalid', errors: validation.errors };
       const now = context.clock();
