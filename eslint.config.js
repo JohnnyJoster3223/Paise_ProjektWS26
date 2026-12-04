@@ -156,6 +156,17 @@ export default defineConfig([
     rules: { 'no-restricted-imports': ['error', storageRestrictions('Tests', [])] },
   },
   {
+    // The Plan module's one interleaving test (#47) runs on the Dexie adapter:
+    // the overwrite it guards against needs real IndexedDB transactions.
+    files: [`${PLAN_MODULE}/planOnDexie.test.ts`],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: [storageRestrictions('Tests', []).patterns[0]] },
+      ],
+    },
+  },
+  {
     // The Plan module's internals stay behind its entry point (#43). A separate
     // rule from `no-restricted-imports`, so this block may overlap the tier
     // blocks above without replacing their options.

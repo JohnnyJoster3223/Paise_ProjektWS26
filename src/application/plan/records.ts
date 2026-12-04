@@ -1,6 +1,8 @@
+import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
 import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import type { TaskRecord } from '@/domain/models/task';
 import type { PlanRecords } from '@/domain/scheduling/viewDailySchedule';
+import { byWindowDateAndStart } from '@/repositories/recordOrder';
 
 /** What one unit of work stored, as storage confirmed it. */
 export interface Committed {
@@ -8,6 +10,10 @@ export interface Committed {
   tasks?: readonly TaskRecord[];
   /** Ids of the tasks it deleted. */
   deletedTaskIds?: readonly string[];
+  /** Windows the unit of work put, new or replaced. */
+  windows?: readonly AvailabilityWindowRecord[];
+  /** Ids of the windows it deleted. */
+  deletedWindowIds?: readonly string[];
   /** Schedules it put, each replacing its date's schedule. */
   schedules?: readonly DailyScheduleRecord[];
 }
@@ -20,14 +26,19 @@ export const EMPTY_RECORDS: PlanRecords = { tasks: [], windows: [], schedules: [
  * place, and a new schedule's date is placed in date order.
  */
 export function applyCommitted(records: PlanRecords, committed: Committed): PlanRecords {
-  const deleted = new Set(committed.deletedTaskIds);
+  const deletedTasks = new Set(committed.deletedTaskIds);
+  const deletedWindows = new Set(committed.deletedWindowIds);
   return {
-    ...records,
     tasks: upsert(
-      records.tasks.filter((task) => !deleted.has(task.id)),
+      records.tasks.filter((task) => !deletedTasks.has(task.id)),
       committed.tasks ?? [],
       (task) => task.id,
     ),
+    windows: upsert(
+      records.windows.filter((window) => !deletedWindows.has(window.id)),
+      committed.windows ?? [],
+      (window) => window.id,
+    ).sort(byWindowDateAndStart),
     schedules: upsert(
       records.schedules,
       committed.schedules ?? [],
