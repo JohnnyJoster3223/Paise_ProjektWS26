@@ -7,11 +7,12 @@ import { AppLayout } from './AppLayout';
 
 afterEach(cleanup);
 
-const fixedClock = () => new Date('2026-12-03T09:00:00.000Z');
+// 09:00 local time on 3 December 2026, so "today" is 2026-12-03 in every time zone.
+const fixedClock = () => new Date(2026, 11, 3, 9, 0);
 
 function renderApp(storage = new InMemoryPlanStorage()) {
   return render(
-    <PlanProvider plan={createPlan({ storage, clock: fixedClock })} clock={fixedClock}>
+    <PlanProvider plan={createPlan({ storage, clock: fixedClock })}>
       <AppLayout />
     </PlanProvider>,
   );

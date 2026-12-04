@@ -12,7 +12,7 @@ const clock = () => new Date('2026-12-03T09:00:00.000Z');
 
 function renderTasksView(storage = new InMemoryPlanStorage()) {
   render(
-    <PlanProvider plan={createPlan({ storage, clock })} clock={clock}>
+    <PlanProvider plan={createPlan({ storage, clock })}>
       <TasksView />
     </PlanProvider>,
   );

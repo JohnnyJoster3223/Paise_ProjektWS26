@@ -4,7 +4,7 @@ import { usePlan } from '@/application/hooks/usePlan';
 
 /**
  * Today's next task and its start time, readable without opening anything
- * (NFR-01). Shown only when the shown date is today, and only once the
+ * (NFR-01). Shown only when the selected date is today, and only once the
  * records are read, so it never makes a claim about data it does not have.
  */
 export function NextTaskBanner({ schedule }: { schedule: DailyScheduleView }) {

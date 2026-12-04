@@ -48,9 +48,7 @@ const storage = () =>
 async function renderView(initialDate: string) {
   const plan = createPlan({ storage: storage(), clock: fixedClock });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <PlanProvider plan={plan} clock={fixedClock}>
-      {children}
-    </PlanProvider>
+    <PlanProvider plan={plan}>{children}</PlanProvider>
   );
   const rendered = renderHook(
     ({ date }: { date: string }) => ({ plan: usePlan(), view: useDailyScheduleView(date) }),

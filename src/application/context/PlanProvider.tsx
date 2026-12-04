@@ -2,14 +2,11 @@ import { useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
 import { rankTasks } from '@/domain/priority/calculatePriority';
 import { toCalendarDate, type CalendarDate } from '@/domain/time/calendarDate';
-import { systemClock, type Clock } from '../clock';
 import type { Plan } from '../plan';
 import { PlanContext, type PlanContextValue } from './PlanContext';
 
 interface PlanProviderProps {
   plan: Plan;
-  /** Source of the current time; pass the clock the Plan was created with (docs/implementation.md §2.7). */
-  clock?: Clock;
   children: ReactNode;
 }
 
@@ -18,7 +15,10 @@ interface PlanProviderProps {
  * on every change the Plan confirms, and derives the ranked and completed
  * tasks and each date's windows once per change for every view.
  */
-export function PlanProvider({ plan, clock = systemClock, children }: PlanProviderProps) {
+export function PlanProvider({ plan, children }: PlanProviderProps) {
+  // The Plan's own clock, so ranking, `today` and the daily schedule view read
+  // the same time source as its writes (docs/implementation.md §2.7).
+  const { clock } = plan;
   const { records, isLoading, isReady, error } = useSyncExternalStore(
     plan.subscribe,
     plan.getSnapshot,

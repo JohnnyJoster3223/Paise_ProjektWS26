@@ -13,7 +13,7 @@ const REASON_LABELS: Record<UnscheduledReason, string> = {
 };
 
 /**
- * The shown date's daily schedule: generate it, read it chronologically,
+ * The selected date's daily schedule: generate it, read it chronologically,
  * complete tasks from it, and see which tasks did not fit. A task's state is
  * an icon and a text label, never colour alone (NFR-02).
  */
@@ -24,21 +24,15 @@ export function DailySchedule({
   date: CalendarDate;
   schedule: DailyScheduleView;
 }) {
-  const {
-    isLoading,
-    isReady,
-    generate: generateSchedule,
-    completeTask,
-    markTaskUnfinished,
-  } = usePlan();
+  const { isLoading, isReady, generate, completeTask, markTaskUnfinished } = usePlan();
   const [isGenerating, setIsGenerating] = useState(false);
   // The task whose completion is being saved; its button is disabled meanwhile.
   const [savingCompletionId, setSavingCompletionId] = useState<string | null>(null);
 
-  async function generate() {
+  async function generateSchedule() {
     setIsGenerating(true);
     try {
-      await generateSchedule(date);
+      await generate(date);
     } finally {
       setIsGenerating(false);
     }
@@ -61,7 +55,7 @@ export function DailySchedule({
         <h2 id="daily-schedule-heading" className="text-lg font-semibold">
           Daily schedule
         </h2>
-        <Button disabled={!canGenerate} onClick={generate}>
+        <Button disabled={!canGenerate} onClick={generateSchedule}>
           {isGenerating ? (
             <LoaderCircle aria-hidden="true" className="animate-spin" />
           ) : (

@@ -16,7 +16,7 @@ const plan = createPlan({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PlanProvider plan={plan} clock={systemClock}>
+    <PlanProvider plan={plan}>
       <AppLayout />
     </PlanProvider>
   </StrictMode>,
