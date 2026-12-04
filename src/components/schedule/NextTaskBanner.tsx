@@ -1,18 +1,16 @@
 import { ArrowRight, CircleCheck } from 'lucide-react';
-import { useDailySchedule } from '@/application/hooks/useDailySchedule';
-import { useTasks } from '@/application/hooks/useTasks';
+import type { DailyScheduleView } from '@/application/hooks/useDailyScheduleView';
+import { usePlan } from '@/application/hooks/usePlan';
 
 /**
  * Today's next task and its start time, readable without opening anything
- * (NFR-01). Shown only when the selected date is today, and only once the
- * schedule and the tasks are read, so it never makes a claim about data it
- * does not have.
+ * (NFR-01). Shown only when the shown date is today, and only once the
+ * records are read, so it never makes a claim about data it does not have.
  */
-export function NextTaskBanner() {
-  const schedule = useDailySchedule();
-  const tasks = useTasks();
+export function NextTaskBanner({ schedule }: { schedule: DailyScheduleView }) {
+  const { isReady } = usePlan();
 
-  if (!schedule.isToday || !schedule.isReady || !tasks.isReady) return null;
+  if (!schedule.isToday || !isReady) return null;
 
   const { nextTask } = schedule;
   return (

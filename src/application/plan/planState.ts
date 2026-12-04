@@ -5,6 +5,8 @@ import { applyCommitted, EMPTY_RECORDS, type Committed } from './records';
 export interface PlanSnapshot {
   /** Every task, availability window and daily schedule, as storage last confirmed them. */
   records: PlanRecords;
+  /** True until the start-up load succeeded or failed. */
+  isLoading: boolean;
   /** True once the start-up load succeeded; every operation is refused until then. */
   isReady: boolean;
   /** The last storage failure, with a user-facing message; null when none. */
@@ -18,6 +20,8 @@ export interface PlanState {
   subscribe(listener: () => void): () => void;
   /** Holds the start-up load and opens the gate. */
   loaded(records: PlanRecords): void;
+  /** Ends the start-up load without opening the gate, and sets `error`. */
+  loadFailed(message: string): void;
   /** Applies what storage confirmed and clears `error`. */
   commit(committed: Committed): void;
   /** Sets `error` and leaves the records as they are. */
@@ -26,7 +30,12 @@ export interface PlanState {
 }
 
 export function createPlanState(): PlanState {
-  let snapshot: PlanSnapshot = { records: EMPTY_RECORDS, isReady: false, error: null };
+  let snapshot: PlanSnapshot = {
+    records: EMPTY_RECORDS,
+    isLoading: true,
+    isReady: false,
+    error: null,
+  };
   const listeners = new Set<() => void>();
 
   // A new snapshot object per change, so `useSyncExternalStore` sees it.
@@ -41,7 +50,8 @@ export function createPlanState(): PlanState {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    loaded: (records) => update({ records, isReady: true, error: null }),
+    loaded: (records) => update({ records, isLoading: false, isReady: true, error: null }),
+    loadFailed: (message) => update({ isLoading: false, error: new Error(message) }),
     commit: (committed) =>
       update({ records: applyCommitted(snapshot.records, committed), error: null }),
     fail: (message) => update({ error: new Error(message) }),

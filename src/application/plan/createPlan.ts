@@ -38,7 +38,7 @@ export function createPlan({ storage, clock }: PlanOptions): Plan {
       }),
       'read',
     )
-    .then(state.loaded, () => state.fail(MESSAGES.loadFailed));
+    .then(state.loaded, () => state.loadFailed(MESSAGES.loadFailed));
 
   return {
     getSnapshot: state.getSnapshot,
