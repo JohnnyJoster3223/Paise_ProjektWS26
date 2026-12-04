@@ -51,7 +51,7 @@ The earliest unfinished task in today's daily schedule, shown with its start tim
 _Avoid_: Current task, upcoming task
 
 **Unscheduled Task**:
-A schedule candidate for a given date that does not appear in that date's daily schedule, because it did not fit or no schedule has been generated yet. A task reserved by another date is not unscheduled.
+A schedule candidate for a given date that does not appear in that date's generated daily schedule, because it did not fit or became a candidate after the schedule was generated. Before a date's schedule is generated, no task is unscheduled for that date. A task reserved by another date is not unscheduled.
 _Avoid_: Backlog item, pending task, overflow
 
 ### Architecture & System Seams
