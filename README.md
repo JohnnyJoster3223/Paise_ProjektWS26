@@ -83,6 +83,6 @@ The source tree follows the four tiers of the architecture (see `docs/implementa
 | Folder              | Tier         | Contents                                          |
 | ------------------- | ------------ | ------------------------------------------------- |
 | `src/components/`   | Presentation | Views, layout, shadcn/ui primitives               |
-| `src/application/`  | Application  | State providers, hooks, the clock                 |
-| `src/domain/`       | Domain Core  | Pure scheduling and priority logic, no dependencies |
-| `src/repositories/` | Persistence  | Repository interfaces, Dexie adapters, in-memory repositories for tests |
+| `src/application/`  | Application  | The Plan module (all records and writes), its provider, `usePlan` and `useDailyScheduleView`, the clock |
+| `src/domain/`       | Domain Core  | Pure validation, priority and scheduling logic, no dependencies |
+| `src/repositories/` | Persistence  | The `PlanStorage` port, its Dexie adapter, an in-memory adapter for tests, and their shared contract suite |

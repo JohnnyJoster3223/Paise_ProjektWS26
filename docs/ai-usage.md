@@ -149,3 +149,168 @@ The assistant contributed across all stages of Phase 2:
 
 Overall, using an AI agent through the wayfinder skill worked really well to navigate our decisions/next planning steps.
 The only real downsides were that the AI output was often quite long and formulated in a complex manner, making it hard to cognitively interact with the content. We got the feeling that compared to a "human-only" approach, the process of prompting the AI, then waiting, then reading through the long output only to accept it was quite different.
+
+## Phase 3: Implementation of the MVP
+
+- **Dates:** December 3–4, 2026 (ticket PRs merged)
+- **AI tool:** Claude Code (Claude Opus 5.5) in the Claude desktop app, with project skills from `.claude/skills/`
+- **Purpose:** implement the MVP on the Phase 2 architecture, one reviewed ticket at a time, and keep every AI contribution traceable to a pull request.
+
+### Workflow
+
+Each step used a project skill. A human approved every decision and every merge.
+
+1. **`/grill-with-docs`:** the AI interviewed the developer about open implementation decisions (deadline as a date, reserved tasks, today starting at "now", two views). The answers went into `GLOSSARY.md` and `docs/implementation.md` §2.
+2. **`/to-spec`** turned those decisions into one spec issue for the MVP (#18). **`/to-tickets`** cut it into thin vertical slices with blocking edges (#19–#28).
+3. **`/implement #N`** for each ticket, on its own branch off `phase-3/mvp`:
+   - The AI first asked the developer to approve the test seams.
+   - It then wrote the tests first (`tdd`), red before green.
+   - Before handing over, it ran a two-axis self-review (`code-review`). One sub-agent checked the diff against the ticket (spec axis), a second against `CODING_STANDARDS.md` (standards axis).
+   - The developer decided which findings to apply, and the PR carried an **AI notes** section.
+4. **Human review and merge** into `phase-3/mvp`, then the next ticket.
+5. **`/improve-codebase-architecture`** after MVP 10. It led to a second spec (#43) and six refactoring tickets (#44–#49, case study 3).
+
+The table at the end of this section lists every Phase 3 pull request.
+
+### Case study 1: Generating a feature, and the human correcting the AI's interface (MVP 05, #23 → PR #34)
+
+**Prompt:** `/implement #23` ("Complete and un-complete tasks"). Before writing code, the AI asked the developer to approve its test seams. One of them was a provider action:
+
+> (2) Provider: a new `setTaskCompleted(id, isCompleted)` action, tested through the existing useTasks.test.tsx …
+
+**Developer's answer:**
+
+> I generally agree, but for 2) wouldn't it be better to make the signature setTaskCompleted(id) and something like setTaskUncompleted(id)? Or if you would like to go with your original suggestion, please explain your reasoning
+
+**AI contribution:**
+- The AI accepted the change and implemented the feature test-first at three seams:
+  - a pure Domain Core function `setTaskCompletion`;
+  - two provider actions, `completeTask(id)` and `uncompleteTask(id)`;
+  - the Tasks view, with a *Completed tasks* section.
+- It also recorded the change as deviation §2.11.
+
+**What the review changed:**
+- The standards review flagged `uncompleteTask` as glossary drift: the glossary says the user "marks it unfinished". The developer asked:
+
+  > for uncomplete Task, I am not sure if it would be better to update the Glossary instead, what is your suggestion?
+
+  The AI suggested renaming the code, not adding a new verb to the glossary. The action became `markTaskUnfinished`.
+- The review also found that the ADR-0004 amendment was missing, and that completing an already completed task wrote it again. Both were fixed, the second with a test.
+
+**AI proposal vs. final implementation:**
+
+| | AI proposal | Final |
+|---|---|---|
+| Provider API | `setTaskCompleted(id, isCompleted: boolean)` | `completeTask(id)` and `markTaskUnfinished(id)` |
+| Naming | `uncompleteTask` (intermediate) | `markTaskUnfinished`, the glossary's verb |
+| Repeat completion | wrote the record again | no-op, with a test |
+| Docs | none | §2.11 and the ADR-0004 amendment |
+
+The boolean action would have let a stale view flip a task back. Two intent-named actions make each call site say what it wants (§2.11).
+
+### Case study 2: Analysing and fixing a bug, and a fix that was not complete (MVP 10, #28 → PR #42)
+
+**Prompt:** `/implement #28` ("Keep plans consistent when tasks or windows change").
+
+**AI contribution:**
+- The first version had pure consistency rules in the Domain Core (`scheduleConsistency.ts`).
+- The task and window providers read the stored schedules, computed the changed ones, and passed them to an atomic repository write.
+
+**Bug found by the spec-review sub-agent (quoted from its report):**
+
+> **Lost update between concurrent deletes.** Two quick `deleteTask` calls can both read the same schedules. Each then writes the full record with only its own task removed, so the second write puts the first deleted task back into stored schedules.
+
+**Analysis and fix:**
+- The AI agreed with the analysis. The write was atomic, but the read and the computation happened outside the transaction.
+- It moved the rule into the transaction: the repositories now take the pure rule as a function, then read, apply and write inside one Dexie transaction.
+- It added a regression test in which two deletes run at the same time.
+- It also fixed a second finding: a slow schedule read could replace a newer write, so the schedule provider now holds confirmed schedules by date.
+- The developer reviewed the fix and asked for the PR (*"yes, please open the pr"*).
+
+**What still had to be corrected:**
+- The fixed PR documented in §2.17 that "a delete while a schedule is generated" could no longer overwrite schedules. That claim was wrong.
+- Later the same day, the architecture review (case study 3) found that generation still built the schedule from React state and saved it **outside** any transaction: *"the save can put back a task a delete just removed."*
+- The AI had fixed the instance the reviewer named, but not the pattern behind it.
+- The real fix was the Plan module, in which every write, generation included, runs in one transaction (§2.18). It came with a test on real IndexedDB transactions (`planOnDexie.test.ts`: a delete racing a generation).
+
+### Case study 3: Refactoring, one owner for the plan (Plan module, spec #43 → PRs #50–#55)
+
+**Prompt:** `/improve-codebase-architecture` on the finished MVP.
+
+**AI contribution:**
+- The AI reported five candidates. The strongest was a **Plan module**. Keeping a plan consistent went through:
+  - three providers;
+  - repository callbacks;
+  - two adapters that repeated the same work;
+  - a merge step that ran while the schedule provider rendered.
+- It also found the generation bug described in case study 2.
+
+**Developer prompts while shaping the design:**
+
+> can we explore #1? I am yet unsure how the existing code works, can you first explain it to me?
+
+> yes to all four; concerning Q4, how would transaction(work) then look like? Is work simply some action that needs to be done?
+
+> yes to all four; I would also maybe take care that the "plan" module, even if it is meant to be "deep", does not end up as a single 1000 LOC file...
+
+**Result:**
+- The AI wrote the spec (#43) and cut it into six tickets (#44–#49).
+- It proposed **expand–migrate–contract** instead of vertical slices. Moving only the Tasks view to the new module would have left two copies of the tasks in memory, drifting apart.
+- Following the developer's last prompt, the module is split by concern: `taskOperations`, `windowOperations`, `scheduleOperations`, `unitOfWork`, `planState`. Lint lets outside code import it only through its entry point.
+- After #49 the three providers, three repository interfaces and two adapters were gone. One `PlanProvider` and one `PlanStorage` port (with one shared contract suite for both adapters) replace them.
+- `npm run check` stayed green after every ticket.
+
+**AI proposal vs. final implementation:**
+- The developer's constraint (no single large file) shaped the module layout.
+- The AI's own first test for #45 used fake timers to prove the system clock is never read. The standards review rejected it under `CODING_STANDARDS.md` ("Fake timers and real-clock reads are findings"), and it was removed; the lint rule already enforces this.
+
+### Short example: the AI misread its own check (Plan module 3, #46 → PR #52)
+
+**What the AI did:**
+- The ticket added a lint rule that lets code outside the Plan module import it only through `@/application/plan`.
+- The AI wrote the regex and ran a manual violation check, which showed that `@/application/plan/<file>` still passed lint.
+- The AI misread that output as success.
+
+**How it was caught and fixed:**
+- The two-axis self-review caught it: the regex was missing the slash after `application`.
+- The same review found that an edit racing a delete returned `failed` without setting `error`.
+- Both were fixed in a second commit, with a new test for the race.
+
+The lesson for the team: the AI's own verification output still has to be read, by the review or by a human.
+
+### All Phase 3 pull requests
+
+Each PR's description holds its AI notes where it has them (tool, key prompt, what the AI proposed, what was changed and why). PRs #38–#40, #50 and #53–#55 have no AI notes section. Their changes are traceable through the PR description, the commits, and the linked ticket.
+
+| PR | Ticket | What it delivered | AI notes |
+|---|---|---|---|
+| [#30](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/30) | #19 | MVP 01: scaffold, tier lint rules, walking skeleton | yes |
+| [#31](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/31) | #20 | MVP 02: capture tasks that survive a reload | yes |
+| [#32](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/32) | #21 | MVP 03: rank tasks by deadline and importance | yes |
+| [#33](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/33) | #22 | MVP 04: edit and delete tasks | yes |
+| [#34](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/34) | #23 | MVP 05: complete and un-complete tasks (case study 1) | yes |
+| [#36](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/36) | #35 | Docs: record the `useTasks` deviations from ADR-0004 | yes |
+| [#37](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/37) | #24 | MVP 06: availability windows for a date | yes |
+| [#38](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/38) | — | Retro fixes: sibling-test check, `npm run check` | no |
+| [#39](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/39) | #25 | MVP 07: generate and view a daily schedule | no |
+| [#40](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/40) | #26 | MVP 08: plan ahead across dates (reserved tasks) | no |
+| [#41](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/41) | #27 | MVP 09: plan today, show the next task | yes |
+| [#42](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/42) | #28 | MVP 10: keep plans consistent (case study 2) | yes |
+| [#50](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/50) | #44 | Plan module 1: `PlanStorage` port and adapters | no |
+| [#51](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/51) | #45 | Plan module 2: `viewDailySchedule` | yes |
+| [#52](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/52) | #46 | Plan module 3: start-up load and task operations (short example) | yes |
+| [#53](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/53) | #47 | Plan module 4: window operations, atomic generation | no |
+| [#54](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/54) | #48 | Plan module 5: switch the app to the Plan module | no |
+| [#55](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/55) | #49 | Plan module 6: delete the old providers and repositories | no |
+
+### Reflection
+
+_To be written by the team (Reiter, Sapototzky, Weidinger) in your own words. Questions to answer:_
+
+- _Where did the AI save the most time, and where did reviewing its output cost more than writing the code yourselves would have?_
+- _Which AI proposals did you reject or correct, and how did you notice? (Case studies 1, 2 and the short example are starting points.)_
+- _How useful were the AI's self-reviews compared with your own reviews? What did each catch that the other missed?_
+- _Case study 2: what does a fix that passed review and was still incomplete tell you about trusting AI-written docs and tests?_
+- _As reviewers, did you feel you understood the code well enough to explain it? What helped, and what made it harder?_
+- _How did working with AI differ from Phase 2 (where the output was long and hard to engage with)?_
+- _What would you do differently in Phase 4?_
