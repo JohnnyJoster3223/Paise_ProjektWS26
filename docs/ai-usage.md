@@ -183,6 +183,7 @@ The table at the end of this section lists every Phase 3 pull request.
 > I generally agree, but for 2) wouldn't it be better to make the signature setTaskCompleted(id) and something like setTaskUncompleted(id)? Or if you would like to go with your original suggestion, please explain your reasoning
 
 **AI contribution:**
+
 - The AI accepted the change and implemented the feature test-first at three seams:
   - a pure Domain Core function `setTaskCompletion`;
   - two provider actions, `completeTask(id)` and `uncompleteTask(id)`;
@@ -190,6 +191,7 @@ The table at the end of this section lists every Phase 3 pull request.
 - It also recorded the change as deviation §2.11.
 
 **What the review changed:**
+
 - The standards review flagged `uncompleteTask` as glossary drift: the glossary says the user "marks it unfinished". The developer asked:
 
   > for uncomplete Task, I am not sure if it would be better to update the Glossary instead, what is your suggestion?
@@ -200,7 +202,7 @@ The table at the end of this section lists every Phase 3 pull request.
 **AI proposal vs. final implementation:**
 
 | | AI proposal | Final |
-|---|---|---|
+| --- | --- | --- |
 | Provider API | `setTaskCompleted(id, isCompleted: boolean)` | `completeTask(id)` and `markTaskUnfinished(id)` |
 | Naming | `uncompleteTask` (intermediate) | `markTaskUnfinished`, the glossary's verb |
 | Repeat completion | wrote the record again | no-op, with a test |
@@ -213,6 +215,7 @@ The boolean action would have let a stale view flip a task back. Two intent-name
 **Prompt:** `/implement #28` ("Keep plans consistent when tasks or windows change").
 
 **AI contribution:**
+
 - The first version had pure consistency rules in the Domain Core (`scheduleConsistency.ts`).
 - The task and window providers read the stored schedules, computed the changed ones, and passed them to an atomic repository write.
 
@@ -221,6 +224,7 @@ The boolean action would have let a stale view flip a task back. Two intent-name
 > **Lost update between concurrent deletes.** Two quick `deleteTask` calls can both read the same schedules. Each then writes the full record with only its own task removed, so the second write puts the first deleted task back into stored schedules.
 
 **Analysis and fix:**
+
 - The AI agreed with the analysis. The write was atomic, but the read and the computation happened outside the transaction.
 - It moved the rule into the transaction: the repositories now take the pure rule as a function, then read, apply and write inside one Dexie transaction.
 - It added a regression test in which two deletes run at the same time.
@@ -228,6 +232,7 @@ The boolean action would have let a stale view flip a task back. Two intent-name
 - The developer reviewed the fix and asked for the PR (*"yes, please open the pr"*).
 
 **What still had to be corrected:**
+
 - The fixed PR documented in §2.17 that "a delete while a schedule is generated" could no longer overwrite schedules. That claim was wrong.
 - Later the same day, the architecture review (case study 3) found that generation still built the schedule from React state and saved it **outside** any transaction: *"the save can put back a task a delete just removed."*
 - The AI had fixed the instance the reviewer named, but not the pattern behind it.
@@ -238,6 +243,7 @@ The boolean action would have let a stale view flip a task back. Two intent-name
 **Prompt:** `/improve-codebase-architecture` on the finished MVP.
 
 **AI contribution:**
+
 - The AI reported five candidates. The strongest was a **Plan module**. Keeping a plan consistent went through:
   - three providers;
   - repository callbacks;
@@ -254,6 +260,7 @@ The boolean action would have let a stale view flip a task back. Two intent-name
 > yes to all four; I would also maybe take care that the "plan" module, even if it is meant to be "deep", does not end up as a single 1000 LOC file...
 
 **Result:**
+
 - The AI wrote the spec (#43) and cut it into six tickets (#44–#49).
 - It proposed **expand–migrate–contract** instead of vertical slices. Moving only the Tasks view to the new module would have left two copies of the tasks in memory, drifting apart.
 - Following the developer's last prompt, the module is split by concern: `taskOperations`, `windowOperations`, `scheduleOperations`, `unitOfWork`, `planState`. Lint lets outside code import it only through its entry point.
@@ -261,17 +268,20 @@ The boolean action would have let a stale view flip a task back. Two intent-name
 - `npm run check` stayed green after every ticket.
 
 **AI proposal vs. final implementation:**
+
 - The developer's constraint (no single large file) shaped the module layout.
 - The AI's own first test for #45 used fake timers to prove the system clock is never read. The standards review rejected it under `CODING_STANDARDS.md` ("Fake timers and real-clock reads are findings"), and it was removed; the lint rule already enforces this.
 
 ### Short example: the AI misread its own check (Plan module 3, #46 → PR #52)
 
 **What the AI did:**
+
 - The ticket added a lint rule that lets code outside the Plan module import it only through `@/application/plan`.
 - The AI wrote the regex and ran a manual violation check, which showed that `@/application/plan/<file>` still passed lint.
 - The AI misread that output as success.
 
 **How it was caught and fixed:**
+
 - The two-axis self-review caught it: the regex was missing the slash after `application`.
 - The same review found that an edit racing a delete returned `failed` without setting `error`.
 - Both were fixed in a second commit, with a new test for the race.
@@ -283,7 +293,7 @@ The lesson for the team: the AI's own verification output still has to be read, 
 Each PR's description holds its AI notes where it has them (tool, key prompt, what the AI proposed, what was changed and why). PRs #38–#40, #50 and #53–#55 have no AI notes section. Their changes are traceable through the PR description, the commits, and the linked ticket.
 
 | PR | Ticket | What it delivered | AI notes |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | [#30](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/30) | #19 | MVP 01: scaffold, tier lint rules, walking skeleton | yes |
 | [#31](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/31) | #20 | MVP 02: capture tasks that survive a reload | yes |
 | [#32](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/32) | #21 | MVP 03: rank tasks by deadline and importance | yes |
@@ -305,8 +315,10 @@ Each PR's description holds its AI notes where it has them (tool, key prompt, wh
 
 ### Reflection
 
-_To be written by the team (Reiter, Sapototzky, Weidinger) in your own words. Questions to answer:_
+Overall, using the AI mostly saved time. We achieved this by following a strict human-in-the-loop situation, where we followed the following steps: First, define the implementation goals in an interactive grilling session. Then document those decisions, generate a specification and from those tickets for individual agent sessions to pick up on. This means that each agent received a small-enough chunk.
+At any point where we weren't really sure what the AI was asking us, we asked for an explanation. What was especially useful was having the AI agent "self-review" itself after its sessions, which surfaced interesting improvement suggestions such as configuring vitest to ignore additional git worktrees -- errors that would have kept happening in future coding sessions.
 
+<<<<<<< Updated upstream
 - _Where did the AI save the most time, and where did reviewing its output cost more than writing the code yourselves would have?_
 - _Which AI proposals did you reject or correct, and how did you notice? (Case studies 1, 2 and the short example are starting points.)_
 - _How useful were the AI's self-reviews compared with your own reviews? What did each catch that the other missed?_
@@ -346,3 +358,6 @@ The assistant then implemented a calendar table with seven weekday rows and a sh
 The assistant added dedicated Vitest and Testing Library tests for weekday order, hourly columns, availability outside the default time range, minute-level placement, and task and day accessibility states. The existing weekly scheduling tests cover redistribution across weeks and the preservation of saved schedules after a failed write.
 
 The implementation and calendar layout were committed as [`7802e78`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/7802e78cb4917b0e3e5545e59732253e15566174) and [`09d6016`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/09d601635460cd597e549c7c577f40e704618135). The unit tests and this entry are on the same feature branch.
+=======
+In contrast to phase 2, the main difference was the model used -- mostly Claude Opus 5.5 on medium reasoning (high for the initial planning) as opposed to Gemini Flash 3.8 for phase 2. The output was noticably more concise and easier to understand, plus Claude used its tooling more efficiently, which meant that output was produced faster. We did try to switch to the cheaper Sonnet 5.5 model for some implementation sessions, but this turned out to produce more minor bugs than it saved time.
+>>>>>>> Stashed changes
