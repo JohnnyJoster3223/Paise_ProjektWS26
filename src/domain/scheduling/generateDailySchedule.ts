@@ -48,10 +48,36 @@ export function findUnscheduledTasks(
     .map((task) => ({ taskId: task.id, reason }));
 }
 
+type SlotPlacement = 'earliest' | 'smallest-fit';
+
+/** Open interval and the first minute still available within it. */
+type OpenSlot = { end: number; cursor: number };
+
+function findSlot(
+  slots: readonly OpenSlot[],
+  duration: number,
+  placement: SlotPlacement,
+): OpenSlot | undefined {
+  let best: OpenSlot | undefined;
+  let smallestRemainder = Infinity;
+  for (const slot of slots) {
+    const remainder = slot.end - slot.cursor - duration;
+    if (remainder < 0) continue;
+    if (placement === 'earliest' || remainder === 0) return slot;
+    if (remainder < smallestRemainder) {
+      best = slot;
+      smallestRemainder = remainder;
+    }
+  }
+  return best;
+}
+
 /**
  * Places the unfinished tasks into the date's availability windows (ADR-0003):
- * in priority order, each as one whole block in the earliest window with
- * enough time left (atomic slot allocation). Today's windows are clipped
+ * in priority order, each as one whole block in a window with enough time left.
+ * The weekly planner uses the tightest fit within each day to preserve larger
+ * windows for longer tasks. By default the earliest compatible window is used.
+ * Today's windows are clipped
  * to what is still ahead of `now` (docs/implementation.md §2.4).
  */
 export function generateDailySchedule(
@@ -59,6 +85,7 @@ export function generateDailySchedule(
   windows: readonly AvailabilityWindowRecord[],
   date: CalendarDate,
   now: Date,
+  placement: SlotPlacement = 'earliest',
 ): ScheduleResult {
   // Each window keeps a cursor: the minute from which it is still free.
   const slots = normalizeWindows(clipWindowsToNow(windows, date, now)).map((interval) => ({
@@ -68,7 +95,7 @@ export function generateDailySchedule(
 
   const allocations: ScheduledTaskAllocation[] = [];
   for (const task of candidatesByPriority(tasks, now)) {
-    const slot = slots.find((open) => open.end - open.cursor >= task.durationMinutes);
+    const slot = findSlot(slots, task.durationMinutes, placement);
     if (slot === undefined) continue;
     allocations.push({
       taskId: task.id,

@@ -73,6 +73,7 @@ export function scheduleOperations(context: OperationContext): ScheduleOperation
               windowsByDate.get(date) ?? [],
               date,
               now,
+              'smallest-fit',
             );
             generated.push(schedule);
             const allocated = new Set(schedule.scheduledTasks.map(({ taskId }) => taskId));
