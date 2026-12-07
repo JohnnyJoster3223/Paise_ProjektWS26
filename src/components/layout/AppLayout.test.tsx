@@ -66,35 +66,41 @@ const storedPlan = () =>
 describe('AppLayout on the Plan module', () => {
   it('shows all seven days of the selected week and navigates to another week', async () => {
     renderApp(storedPlan());
-    await screen.findByRole('button', { name: 'Mark Read completed' });
+    await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' });
 
-    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(7);
-    expect(screen.getByRole('heading', { name: /Monday, Nov 30/ })).toBeDefined();
-    expect(screen.getByRole('heading', { name: /Sunday, Dec 6/ })).toBeDefined();
+    expect(screen.getAllByRole('rowheader')).toHaveLength(7);
+    expect(screen.getByRole('columnheader', { name: '10:00' })).toBeDefined();
+    const block = screen.getByRole('button', { name: 'Read, 10:00–11:00, Scheduled' });
+    expect(block.style.left).toBe('20%');
+    expect(block.style.right).toBe('70%');
+    expect(screen.getByRole('button', { name: /Monday, Nov 30/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Sunday, Dec 6/ })).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
-    expect(screen.getByRole('heading', { name: /Monday, Dec 7/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Monday, Dec 7/ })).toBeDefined();
     expect(screen.queryByText('Read')).toBeNull();
 
     fireEvent.change(screen.getByLabelText('Choose a week'), { target: { value: '2026-12-04' } });
-    expect(screen.getByRole('heading', { name: /Friday, Dec 4/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Friday, Dec 4/ })).toBeDefined();
     expect(screen.queryByText(/Loading/)).toBeNull();
   });
 
   it('ignores picker text that is not a calendar date', async () => {
     renderApp(storedPlan());
-    await screen.findByRole('button', { name: 'Mark Read completed' });
+    await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' });
 
     fireEvent.change(screen.getByLabelText('Choose a week'), { target: { value: '' } });
 
     expect(screen.getByLabelText('Choose a week')).toHaveProperty('value', '2026-12-03');
-    const today = screen.getByRole('region', { name: /Thursday, Dec 3/ });
+    fireEvent.click(screen.getByRole('button', { name: /Thursday, Dec 3/ }));
+    const today = screen.getByRole('region', { name: /Thursday, December 3/ });
     expect(within(today).getByText('Availability (1)')).toBeDefined();
   });
 
   it('shows a completion in the schedule at once in the Tasks view too', async () => {
     renderApp(storedPlan());
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark Read completed' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Read completed' }));
     await screen.findByRole('button', { name: 'Mark Read unfinished' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
@@ -106,7 +112,8 @@ describe('AppLayout on the Plan module', () => {
   it('shows one error in the open view and lets it be dismissed', async () => {
     const storage = storedPlan();
     renderApp(storage);
-    const complete = await screen.findByRole('button', { name: 'Mark Read completed' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' }));
+    const complete = screen.getByRole('button', { name: 'Mark Read completed' });
     storage.failWrites = true;
 
     fireEvent.click(complete);
