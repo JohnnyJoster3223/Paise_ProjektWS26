@@ -11,8 +11,10 @@ Rationale for each amendment: `docs/implementation.md` §2. The algorithm below 
 
 - **Importance optional (§2.1):** an absent importance scores as Medium (25), as before.
 - **Date-only deadline (§2.2):** urgency uses the end of the deadline date in local time.
-- **Reserved tasks (§2.3):** candidates exclude tasks reserved by another date's schedule (today or later); see Algorithm Step 1.
+- **Reserved tasks (§2.3):** candidates exclude tasks reserved by another date's schedule (today or later); see Algorithm Step 1. The reservation part is its own Domain Core function, `findScheduleCandidates`, applied before `generateDailySchedule`, because the unscheduled list of a stored schedule needs it too (§2.16).
 - **Today starts now (§2.4):** when the target date is today, windows are clipped at `now`; see Algorithm Step 3.
+- **Result shape (§2.16):** `generateDailySchedule` returns `{ schedule, unscheduledTasks }`, where `schedule` is the `DailyScheduleRecord` to store. Allocations carry no `durationMinutes`, and `totalAllocatedMinutes` / `totalAvailableMinutes` are dropped. The domain also exports `findUnscheduledTasks` (the unscheduled list of a stored schedule, with its reason taken from the date's current windows) and `findScheduleViolations` (the invariants tests check on every schedule). The flat `ScheduleResult` in Algorithm Step 5 is the baseline.
+- **Module layout (§2.23):** scheduling is one file per function (`timeOfDay`, `normalizeWindows`, `clipWindowsToNow`, `generateDailySchedule`, `findScheduleCandidates`, `findNextTask`, `findScheduleViolations`, `scheduleConsistency`, `viewDailySchedule`), each with a sibling test, in place of `timeUtils.ts` and `engine.ts`.
 
 ---
 
@@ -125,7 +127,7 @@ To prevent date/timezone parsing bugs and floating-point errors:
 #### Input:
 - `tasks: TaskRecord[]` (all tasks in store)
 - `windows: AvailabilityWindowRecord[]` (windows defined for the target date)
-- the daily schedules of other dates from today onward (for the reservation rule; Phase 3)
+- the daily schedules of other dates from today onward (for the reservation rule; Phase 3: `findScheduleCandidates` applies it and passes only the schedule candidates in as `tasks`)
 - `targetDate: string` ("YYYY-MM-DD")
 - `now: Date` (injected current time)
 
@@ -151,7 +153,7 @@ To prevent date/timezone parsing bugs and floating-point errors:
      - Add $T$ to `unscheduledTasks` with diagnostic reason:
        - If total available window capacity was 0: `'NO_WINDOWS_AVAILABLE'`
        - Otherwise: `'EXCEEDS_REMAINING_CAPACITY'`
-5. **Assemble & Return `ScheduleResult`:**
+5. **Assemble & Return `ScheduleResult`** (baseline; as built it is `{ schedule, unscheduledTasks }` without minute totals, see Phase 3 Amendments, §2.16):
    ```typescript
    export interface ScheduleResult {
      date: string;
@@ -207,7 +209,8 @@ export function compareTasksByPriority(
 ): number;
 
 // src/domain/scheduling/engine.ts
-// Phase 3: also receives the daily schedules of other dates from today onward (reservation rule).
+// Phase 3: `tasks` are the schedule candidates from findScheduleCandidates(tasks, schedules, targetDate, now),
+// which drops tasks reserved by the daily schedules of other dates from today onward.
 export function generateDailySchedule(
   tasks: TaskRecord[],
   windows: AvailabilityWindowRecord[],

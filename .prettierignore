@@ -1,0 +1,9 @@
+dist
+coverage
+package-lock.json
+# Prose and agent files are written by hand, not formatted.
+*.md
+.agents
+.claude
+docs
+ai_docs

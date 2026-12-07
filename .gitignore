@@ -1,5 +1,19 @@
 # Junction to .agents/skills (create locally: cmd /c mklink /J .claude\skills .agents\skills)
 .claude/skills
+# Worktrees created by Claude Code sessions
+.claude/worktrees/
 
 
 node_modules/
+# Build and test output
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local environment overrides (Vite)
+.env.local
+.env.*.local
+
+# Logs and editor files
+*.log
+.DS_Store

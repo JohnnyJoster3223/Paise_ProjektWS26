@@ -10,9 +10,25 @@
 Rationale for each amendment: `docs/implementation.md` §2. The specifications below already reflect them; the C4 diagrams are kept as drawn in Phase 2.
 
 - **Two views, no router (§2.5):** the Presentation layer has a **Plan** view (date picker, next-task banner for today, availability windows, daily schedule, unscheduled tasks) and a **Tasks** view (ranked list, create/edit/delete, completion), switched by application state. Dashboard, Daily Schedule, and Window Manager views are folded into Plan.
-- **Injected clock (§2.7):** each state provider receives `clock: () => Date` (default: system clock) alongside its repositories; hooks read time only through it.
+- **Injected clock (§2.7, §2.19):** the Application layer reads time only through an injected `clock: () => Date`. Since the Plan module (§2.18), `createPlan({ storage, clock })` requires it (no default), `PlanProvider` reads `plan.clock`, and only `src/main.tsx` passes the system clock.
 - **Repository Seam extensions (§2.3, §2.6):** schedules can be read from a date onward, and task/window changes that affect schedules are written atomically with them (ADR-0002, Decision 7).
 - **Versions:** React, Vite, and TypeScript are the latest stable releases, not "React 18".
+- **shadcn/ui helpers (§2.9):** shadcn's class-merging helpers live in `src/components/lib/`, not a top-level `src/lib/`.
+- **`createTask` validates raw input (§2.10):** `createTask(input: TaskInput)` takes the form's raw values, validates them in the Domain Core, and resolves to `saved` (with the task), `invalid` (with one message per field), or `failed` (storage rejected, `error` set). `error` carries a user-facing message; `dismissError()` clears it. `isReady` turns true once the start-up load succeeded; until then `createTask` is refused, so a failed load is never hidden behind a list of only new tasks (NFR-04).
+- **Completion as two actions (§2.11):** `completeTask(id)` and `markTaskUnfinished(id)` replace `toggleTaskCompletion` and resolve to `saved` or `failed`; `completedTasks` lists the completed tasks.
+- **Edit and delete report the outcome (§2.12):** `updateTask(id, input: TaskInput)` validates raw form input like `createTask`; both resolve to `SaveTaskResult`, which replaces `CreateTaskResult`. `deleteTask(id)` resolves to `deleted` or `failed`. Like `createTask`, editing, deleting and completion are refused until `isReady`.
+- **Ranked tasks (§2.13):** `useTasks()` exposes `rankedTasks`, the unfinished tasks in priority order with their scores, ranked by the Domain Core's `rankTasks` at the provider's clock.
+- **No `refreshTasks` (§2.14):** tasks are read once at start-up; nothing else writes to IndexedDB while the app is open.
+- **Daily schedule (§2.16):** `useDailySchedule()` joins the selected date's stored schedule with the tasks and windows: `hasSchedule`, `scheduledItems`, `unscheduledItems` (with reasons), `isToday` and `nextTask` (§2.4), `isReady`, `error`, `generate()` (resolves to `generated` or `failed`, refused until everything was read), and `dismissError()`. `DailyScheduleRepository` has `getByDate` (`undefined` when none), `getFromDate` (that date and later, earliest first; read for the reservation rule, §2.3) and `save`; `generateDailySchedule` returns `{ schedule, unscheduledTasks }`, and the provider passes it, like `findUnscheduledTasks`, only the schedule candidates from `findScheduleCandidates` (§2.3).
+- **Plans stay consistent (§2.6, §2.17):** `TaskRepository.save`/`delete` and `AvailabilityWindowRepository.delete` take a Domain Core consistency rule, run it on the stored schedules inside the change's transaction, write its result with the change, and resolve to the rewritten schedules. `useTasks()` and `useAvailabilityWindows()` expose them as `updatedSchedules`, which `DailyScheduleProvider` holds in place of its copies.
+- **Availability windows (§2.15):** `useAvailabilityWindows()` holds the Plan view's `selectedDate` (starting on the provider clock's today) and that date's `windows`. `addWindow(input: WindowInput)` validates raw `HH:mm` input and resolves to `saved`, `invalid`, or `failed`; `removeWindow(id)` resolves to `removed` or `failed`; both are refused until `isReady`. `AvailabilityWindowRepository` has no `saveBulk`.
+- **Plan module (§2.18), superseding the availability, daily schedule and consistency amendments above (§2.15, §2.16, §2.17):** one `PlanProvider` over the Plan module and two hooks replace the three providers, Contexts and hooks. `usePlan()` returns the tasks, ranked tasks, completed tasks, windows by date, `isLoading`, `isReady`, `error`, `today` and every operation; `useDailyScheduleView(date)` returns the Domain Core's `viewDailySchedule` for a date. The Plan view holds the selected date itself. One `PlanStorage` port replaces the Repository Seam's three repository interfaces: its only operation runs a unit of work in a transaction over plain task, window and schedule stores, and Domain Core rules run in the Plan module, never in an adapter. The old providers, hooks and repository interfaces were deleted once the app ran on the Plan module (#49); the specifications below still show them as the baseline design.
+- **Names and signatures (§2.19):** the outcome types are `SaveTaskOutcome`, `DeleteTaskOutcome`, `CompleteTaskOutcome`, `AddWindowOutcome`, `RemoveWindowOutcome` and `GenerateOutcome` (the `…Result` names below are the baseline). `addWindow(input: AddWindowInput)` and `generate(date)` take the date from the view.
+- **One context (§2.20):** `PlanContext` replaces `TasksContext`, `ScheduleContext` and `AvailabilityContext`; every consumer re-renders on each confirmed change. The re-render isolation of the three-context split is given up.
+- **Presentation → Domain Core (§2.21):** views and forms may import pure Domain Core helpers and types (form defaults, date checks); writes, ranking and schedule derivation still go through the hooks. The C4 Level 3 diagram is kept as drawn.
+- **No dialogs or navigation shell (§2.22):** edit and delete confirmation are inline in the task row; `AppLayout` is a header with the two view buttons; `ui/` holds only the shadcn primitives in use (Alert, Button, Input, Label, Textarea); feature components sit in `components/tasks/`, `components/availability/` and `components/schedule/`. The directory tree below is the baseline.
+- **Finer Domain Core (§2.23):** `domain/tasks/`, `domain/availability/` and `domain/time/` join `models/`, `priority/` and `scheduling/`, with one file and one sibling test per rule; the unscheduled report type is `UnscheduledTask`.
+- **Storage orders (§2.24):** the Plan module may import the pure comparators in `repositories/recordOrder.ts` besides the `PlanStorage` port.
 
 ---
 
@@ -84,9 +100,10 @@ import {
 export interface TaskRepository {
   getAll(): Promise<TaskRecord[]>;
   getById(id: string): Promise<TaskRecord | null>;
-  save(task: TaskRecord): Promise<void>;
+  // Phase 3 (§2.17): the rule runs on the stored schedules in the same transaction
+  save(task: TaskRecord, updateSchedules?: ScheduleUpdate): Promise<DailyScheduleRecord[]>;
   saveBulk(tasks: TaskRecord[]): Promise<void>;
-  delete(id: string): Promise<void>;
+  delete(id: string, updateSchedules?: ScheduleUpdate): Promise<DailyScheduleRecord[]>;
 }
 
 /**
@@ -95,24 +112,27 @@ export interface TaskRepository {
 export interface AvailabilityWindowRepository {
   getByDate(date: string): Promise<AvailabilityWindowRecord[]>;
   save(window: AvailabilityWindowRecord): Promise<void>;
-  saveBulk(windows: AvailabilityWindowRecord[]): Promise<void>;
-  delete(id: string): Promise<void>;
+  // saveBulk removed in Phase 3 (§2.15)
+  delete(id: string, updateSchedules?: WindowRemovalUpdate): Promise<DailyScheduleRecord[]>; // Phase 3 (§2.17)
 }
 
 /**
  * Repository Seam contract for Daily Schedule persistence.
  */
 export interface DailyScheduleRepository {
-  getByDate(date: string): Promise<DailyScheduleRecord | null>;
-  getFromDate(date: string): Promise<DailyScheduleRecord[]>; // Phase 3: reservation rule
+  getByDate(date: string): Promise<DailyScheduleRecord | undefined>; // Phase 3 (§2.16)
+  getFromDate(date: string): Promise<DailyScheduleRecord[]>; // Phase 3: reservation rule (§2.3), the start date included
   save(schedule: DailyScheduleRecord): Promise<void>;
-  delete(date: string): Promise<void>;
+  // delete removed in Phase 3 (§2.16): regenerating replaces a date's schedule
 }
 
-// Phase 3: the Seam also offers atomic operations that write a task deletion,
-// a task duration change, or a window removal together with the affected
-// daily schedules in one transaction (ADR-0002, Decision 7). Exact shape is
-// settled by the ticket that introduces it.
+// Phase 3 (§2.17): a task deletion, a task duration change, or a window
+// removal is written together with the affected daily schedules in one
+// transaction (ADR-0002, Decision 7). The Domain Core rule is passed in and
+// runs inside the transaction:
+// type ScheduleUpdate = (schedules: DailyScheduleRecord[]) => DailyScheduleRecord[];
+// type WindowRemovalUpdate = (schedule: DailyScheduleRecord | undefined,
+//   remainingWindows: AvailabilityWindowRecord[]) => DailyScheduleRecord[];
 ```
 
 #### B. Domain Core Contracts (`src/domain/`)
@@ -138,14 +158,22 @@ export function compareTasksByPriority(
   now: Date
 ): number;
 
+export interface RankedTask { // Phase 3 (§2.13)
+  task: TaskRecord;
+  priority: PriorityBreakdown;
+}
+
+// Phase 3 (§2.13): the unfinished tasks, sorted by compareTasksByPriority.
+export function rankTasks(tasks: readonly TaskRecord[], now: Date): RankedTask[];
+
 // src/domain/scheduling/engine.ts
-// Phase 3: generateDailySchedule also receives the daily schedules of other
-// dates from today onward (reservation rule, ADR-0003).
+// Phase 3: callers pass generateDailySchedule the schedule candidates from
+// findScheduleCandidates(tasks, schedules, targetDate, now), which drops tasks
+// reserved by the daily schedules of other dates from today onward (ADR-0003).
 export interface ScheduledTaskAllocation {
   taskId: string;
   startTime: string; // "HH:mm"
   endTime: string;   // "HH:mm"
-  durationMinutes: number;
 }
 
 export interface UnscheduledTaskReport {
@@ -153,13 +181,9 @@ export interface UnscheduledTaskReport {
   reason: 'EXCEEDS_REMAINING_CAPACITY' | 'NO_WINDOWS_AVAILABLE';
 }
 
-export interface ScheduleResult {
-  date: string;
-  generatedAt: string;
-  scheduledTasks: ScheduledTaskAllocation[];
+export interface ScheduleResult { // Phase 3 (§2.16): the record to store, plus the unscheduled
+  schedule: DailyScheduleRecord;
   unscheduledTasks: UnscheduledTaskReport[];
-  totalAllocatedMinutes: number;
-  totalAvailableMinutes: number;
 }
 
 export function generateDailySchedule(
@@ -173,30 +197,77 @@ export function generateDailySchedule(
 #### C. Application Layer: Custom Hooks & State Contracts (`src/application/`)
 
 ```typescript
-// Phase 3: every provider (TasksContext, ScheduleContext, AvailabilityContext)
-// receives its repositories and `clock: () => Date` (default: system clock).
+// Baseline design, replaced by the Plan module (§2.18): every provider
+// (TasksContext, ScheduleContext, AvailabilityContext) received its
+// repositories and `clock: () => Date`. As built, `createPlan({ storage, clock })`
+// requires the clock (§2.19) and the outcome types are named `…Outcome`.
 
 // src/application/hooks/useTasks.ts
+export type SaveTaskResult = // Phase 3 (§2.10, §2.12): create and edit
+  | { status: 'saved'; task: TaskRecord }
+  | { status: 'invalid'; errors: TaskInputErrors }
+  | { status: 'failed' };
+
+export type DeleteTaskResult = // Phase 3 (§2.12)
+  | { status: 'deleted' }
+  | { status: 'failed' };
+
+export type CompleteTaskResult = // Phase 3 (§2.11)
+  | { status: 'saved'; task: TaskRecord }
+  | { status: 'failed' };
+
 export interface UseTasksResult {
   tasks: TaskRecord[];
+  rankedTasks: RankedTask[]; // Phase 3 (§2.13): unfinished, in priority order
+  completedTasks: TaskRecord[]; // Phase 3 (§2.11)
   isLoading: boolean;
-  error: Error | null;
-  createTask: (data: Omit<TaskRecord, 'id' | 'createdAt' | 'updatedAt'>) => Promise<string>;
-  updateTask: (task: TaskRecord) => Promise<void>;
-  toggleTaskCompletion: (id: string) => Promise<void>;
-  deleteTask: (id: string) => Promise<void>;
-  refreshTasks: () => Promise<void>;
+  isReady: boolean; // Phase 3 (§2.10): start-up load succeeded
+  error: Error | null; // Phase 3 (§2.10): message is user-facing
+  createTask: (input: TaskInput) => Promise<SaveTaskResult>; // Phase 3 (§2.10)
+  updateTask: (id: string, input: TaskInput) => Promise<SaveTaskResult>; // Phase 3 (§2.12)
+  deleteTask: (id: string) => Promise<DeleteTaskResult>; // Phase 3 (§2.12)
+  completeTask: (id: string) => Promise<CompleteTaskResult>; // Phase 3 (§2.11)
+  markTaskUnfinished: (id: string) => Promise<CompleteTaskResult>; // Phase 3 (§2.11)
+  updatedSchedules: DailyScheduleRecord[]; // Phase 3 (§2.17): rewritten by the last change
+  dismissError: () => void; // Phase 3 (§2.10)
+  // refreshTasks removed in Phase 3 (§2.14)
+}
+
+// src/application/hooks/useAvailabilityWindows.ts (Phase 3, §2.15)
+export type AddWindowResult =
+  | { status: 'saved'; window: AvailabilityWindowRecord }
+  | { status: 'invalid'; errors: WindowInputErrors }
+  | { status: 'failed' };
+
+export type RemoveWindowResult =
+  | { status: 'removed' }
+  | { status: 'failed' };
+
+export interface UseAvailabilityWindowsResult {
+  selectedDate: CalendarDate; // "YYYY-MM-DD", starts on the provider clock's today
+  selectDate: (date: string) => void; // ignores text that is not a calendar date
+  windows: AvailabilityWindowRecord[]; // the selected date's, earliest start first
+  isLoading: boolean;
+  isReady: boolean; // the selected date's windows were read
+  error: Error | null; // message is user-facing
+  addWindow: (input: WindowInput) => Promise<AddWindowResult>;
+  removeWindow: (id: string) => Promise<RemoveWindowResult>;
+  updatedSchedules: DailyScheduleRecord[]; // Phase 3 (§2.17): rewritten by the last removal
+  dismissError: () => void;
 }
 
 // src/application/hooks/useDailySchedule.ts
-export interface UseDailyScheduleResult {
-  date: string;
-  schedule: DailyScheduleRecord | null;
+export interface UseDailyScheduleResult { // Phase 3 (§2.16): replaces the Phase 2 shape
+  hasSchedule: boolean;
+  scheduledItems: ScheduledItem[]; // chronological, each with its task
+  unscheduledItems: UnscheduledItem[]; // unfinished tasks missing from the schedule, with reasons
+  isToday: boolean; // the selected date is the clock's today (§2.4)
+  nextTask: ScheduledItem | null; // earliest unfinished task in today's schedule; null on other dates
   isLoading: boolean;
-  isGenerating: boolean;
+  isReady: boolean;
   error: Error | null;
-  generateSchedule: () => Promise<void>;
-  clearSchedule: () => Promise<void>;
+  generate: () => Promise<GenerateScheduleResult>; // 'generated' | 'failed'
+  dismissError: () => void;
 }
 ```
 
@@ -325,7 +396,8 @@ src/
 └── components/              # Tier 1: Presentation layer
     ├── views/               # PlanView, TasksView
     ├── layout/              # Navbar, Sidebar, AppLayout
-    └── ui/                  # shadcn/ui primitives (Button, Card, Dialog, Toast)
+    ├── ui/                  # shadcn/ui primitives (Button, Card, Dialog, Toast)
+    └── lib/                 # shadcn/ui helpers (class merging)
 ```
 
 ---
