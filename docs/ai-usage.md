@@ -313,20 +313,6 @@ Each PR's description holds its AI notes where it has them (tool, key prompt, wh
 | [#54](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/54) | #48 | Plan module 5: switch the app to the Plan module | no |
 | [#55](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/pull/55) | #49 | Plan module 6: delete the old providers and repositories | no |
 
-### Reflection
-
-Overall, using the AI mostly saved time. We achieved this by following a strict human-in-the-loop situation, where we followed the following steps: First, define the implementation goals in an interactive grilling session. Then document those decisions, generate a specification and from those tickets for individual agent sessions to pick up on. This means that each agent received a small-enough chunk.
-At any point where we weren't really sure what the AI was asking us, we asked for an explanation. What was especially useful was having the AI agent "self-review" itself after its sessions, which surfaced interesting improvement suggestions such as configuring vitest to ignore additional git worktrees -- errors that would have kept happening in future coding sessions.
-
-<<<<<<< Updated upstream
-- _Where did the AI save the most time, and where did reviewing its output cost more than writing the code yourselves would have?_
-- _Which AI proposals did you reject or correct, and how did you notice? (Case studies 1, 2 and the short example are starting points.)_
-- _How useful were the AI's self-reviews compared with your own reviews? What did each catch that the other missed?_
-- _Case study 2: what does a fix that passed review and was still incomplete tell you about trusting AI-written docs and tests?_
-- _As reviewers, did you feel you understood the code well enough to explain it? What helped, and what made it harder?_
-- _How did working with AI differ from Phase 2 (where the output was long and hard to engage with)?_
-- _What would you do differently in Phase 4?_
-
 ## Weekly Planning: Design, Calendar View, and Unit Tests
 
 - **Date:** December 7, 2026
@@ -349,7 +335,7 @@ At any point where we weren't really sure what the AI was asking us, we asked fo
 
 > Write unit tests for this. Once you are finished, update the AI usage document with the work we did here.
 
-### AI Contribution
+### AI Contribution/Reflection
 
 The assistant reviewed the views, task ranking, schedule generation, and IndexedDB persistence on `phase-3/mvp`. It created `feature/weekly-schedule` and used the design interview to clarify the week boundaries, calendar navigation, daily availability, and read-only history. The user clarified that generated task blocks can move and that replanning covers future availability across weeks. The assistant implemented that rule in a single storage transaction using the existing daily scheduling algorithm. The calendar shows the selected Monday–Sunday week and lists open tasks without an upcoming slot.
 
@@ -358,6 +344,4 @@ The assistant then implemented a calendar table with seven weekday rows and a sh
 The assistant added dedicated Vitest and Testing Library tests for weekday order, hourly columns, availability outside the default time range, minute-level placement, and task and day accessibility states. The existing weekly scheduling tests cover redistribution across weeks and the preservation of saved schedules after a failed write.
 
 The implementation and calendar layout were committed as [`7802e78`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/7802e78cb4917b0e3e5545e59732253e15566174) and [`09d6016`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/09d601635460cd597e549c7c577f40e704618135). The unit tests and this entry are on the same feature branch.
-=======
 In contrast to phase 2, the main difference was the model used -- mostly Claude Opus 5.5 on medium reasoning (high for the initial planning) as opposed to Gemini Flash 3.8 for phase 2. The output was noticably more concise and easier to understand, plus Claude used its tooling more efficiently, which meant that output was produced faster. We did try to switch to the cheaper Sonnet 5.5 model for some implementation sessions, but this turned out to produce more minor bugs than it saved time.
->>>>>>> Stashed changes
