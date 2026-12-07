@@ -1,5 +1,6 @@
 import { CalendarDays, ListTodo, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
+import { cn } from 'cn';
 import { Button } from '@/components/ui/button';
 import { PlanView } from '@/components/views/PlanView';
 import { TasksView } from '@/components/views/TasksView';
@@ -18,7 +19,10 @@ export function AppLayout() {
   return (
     <div className="min-h-svh bg-background text-foreground">
       <header className="border-b">
-        <nav aria-label="Views" className="mx-auto flex max-w-3xl gap-2 p-4">
+        <nav
+          aria-label="Views"
+          className={cn('mx-auto flex gap-2 p-4', view === 'plan' ? 'max-w-7xl' : 'max-w-3xl')}
+        >
           {NAVIGATION.map(({ view: target, label, icon: Icon }) => (
             <Button
               key={target}
@@ -32,7 +36,7 @@ export function AppLayout() {
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-3xl p-4">
+      <main className={cn('mx-auto p-4', view === 'plan' ? 'max-w-7xl' : 'max-w-3xl')}>
         {view === 'plan' ? <PlanView /> : <TasksView />}
       </main>
     </div>

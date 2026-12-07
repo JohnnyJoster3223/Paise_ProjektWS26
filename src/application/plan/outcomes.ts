@@ -41,6 +41,8 @@ export const MESSAGES = {
     'The availability window could not be saved. Your previously saved windows are unchanged; please try again.',
   removeWindowFailed:
     'The availability window could not be removed. Your previously saved windows are unchanged; please try again.',
+  generateWeeklyFailed:
+    'The weekly schedule could not be saved. Your previously saved plans are unchanged; please try again.',
   generateFailed:
     'The schedule could not be saved. Your previously saved schedule is unchanged; please try again.',
 } as const;

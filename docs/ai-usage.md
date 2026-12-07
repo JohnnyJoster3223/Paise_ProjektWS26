@@ -314,3 +314,35 @@ _To be written by the team (Reiter, Sapototzky, Weidinger) in your own words. Qu
 - _As reviewers, did you feel you understood the code well enough to explain it? What helped, and what made it harder?_
 - _How did working with AI differ from Phase 2 (where the output was long and hard to engage with)?_
 - _What would you do differently in Phase 4?_
+
+## Weekly Planning: Design, Calendar View, and Unit Tests
+
+- **Date:** December 7, 2026
+- **AI tool:** ChatGPT (Codex), using the GitHub plugin
+- **Purpose:** Review the MVP, extend its single-day plan to a weekly calendar, and verify and document the changes.
+
+### User Prompts (English Translation)
+
+> Review the app closely on the `phase-3/mvp` branch. I want to make changes shortly.
+
+> /grill-me I want to change how tasks are displayed so that a full week of scheduled tasks is shown instead of just one day. If you are unfamiliar with the skill, read it under `agents/skills`.
+
+> Replace the existing view. Show Monday through Sunday, possibly Monday through Monday. The weekly generation button should apply to everything. Create a new branch for the changes.
+
+> Keep the history and gray it out. Keep the existing availability windows and change how they are displayed. Add a way to select a week from the calendar. Show unscheduled tasks as before.
+
+> Fill all future availability windows. Show only the currently selected week. Redistribute everything whenever the schedule is generated.
+
+> Present the schedule in a clearer table, similar to a phone calendar, with weekdays as rows and times as columns.
+
+> Write unit tests for this. Once you are finished, update the AI usage document with the work we did here.
+
+### AI Contribution
+
+The assistant reviewed the views, task ranking, schedule generation, and IndexedDB persistence on `phase-3/mvp`. It created `feature/weekly-schedule` and used the design interview to clarify the week boundaries, calendar navigation, daily availability, and read-only history. The user clarified that generated task blocks can move and that replanning covers future availability across weeks. The assistant implemented that rule in a single storage transaction using the existing daily scheduling algorithm. The calendar shows the selected Monday–Sunday week and lists open tasks without an upcoming slot.
+
+The assistant then implemented a calendar table with seven weekday rows and a shared hourly time axis. Task blocks are positioned by their start and end times. Availability appears behind the blocks, and weekday labels stay visible while the timeline scrolls horizontally. Selecting a day or task opens the full day details and its availability settings. The assistant checked the layout and task detail interaction in Chromium at 390 and 1280 pixels.
+
+The assistant added dedicated Vitest and Testing Library tests for weekday order, hourly columns, availability outside the default time range, minute-level placement, and task and day accessibility states. The existing weekly scheduling tests cover redistribution across weeks and the preservation of saved schedules after a failed write.
+
+The implementation and calendar layout were committed as [`7802e78`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/7802e78cb4917b0e3e5545e59732253e15566174) and [`09d6016`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/09d601635460cd597e549c7c577f40e704618135). The unit tests and this entry are on the same feature branch.

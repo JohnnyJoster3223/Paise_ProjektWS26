@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PlanProvider } from '@/application/context/PlanProvider';
 import { createPlan } from '@/application/plan';
@@ -64,31 +64,102 @@ const storedPlan = () =>
   });
 
 describe('AppLayout on the Plan module', () => {
-  it("switches the Plan view's date without a loading state", async () => {
+  it('shows all seven days of the selected week and navigates to another week', async () => {
     renderApp(storedPlan());
-    await screen.findByRole('button', { name: 'Remove window 10:00–12:00' });
+    await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' });
 
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-04' } });
+    expect(screen.getAllByRole('rowheader')).toHaveLength(7);
+    expect(screen.getByRole('columnheader', { name: '10:00' })).toBeDefined();
+    const block = screen.getByRole('button', { name: 'Read, 10:00–11:00, Scheduled' });
+    expect(block.style.left).toBe('20%');
+    expect(block.style.right).toBe('70%');
+    expect(screen.getByRole('button', { name: /Monday, Nov 30/ })).toBeDefined();
+    expect(screen.getByRole('button', { name: /Sunday, Dec 6/ })).toBeDefined();
 
-    // Synchronously: the other date's windows are already held.
-    expect(screen.getByRole('button', { name: 'Remove window 14:00–15:00' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    expect(screen.getByRole('button', { name: /Monday, Dec 7/ })).toBeDefined();
+    expect(screen.queryByText('Read')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Choose a week'), { target: { value: '2026-12-04' } });
+    expect(screen.getByRole('button', { name: /Friday, Dec 4/ })).toBeDefined();
     expect(screen.queryByText(/Loading/)).toBeNull();
-    expect(screen.getByText(/No schedule for this date yet/)).toBeDefined();
   });
+
+  it.each([
+    { longDuration: 120, fitsLater: true },
+    { longDuration: 180, fitsLater: false },
+  ])(
+    'fills shorter windows when the highest-priority task needs $longDuration minutes',
+    async ({ longDuration, fitsLater }) => {
+      const timestamp = fixedClock().toISOString();
+      const tasks = [
+        { id: 'report', title: 'Write report', durationMinutes: longDuration, importance: 'HIGH' },
+        { id: 'email', title: 'Send email', durationMinutes: 45, importance: 'LOW' },
+        { id: 'call', title: 'Make call', durationMinutes: 30, importance: 'LOW' },
+      ] as const;
+      renderApp(
+        new InMemoryPlanStorage({
+          tasks: tasks.map((task) => ({
+            ...task,
+            isCompleted: false,
+            createdAt: timestamp,
+            updatedAt: timestamp,
+          })),
+          windows: [
+            {
+              id: 'too-short-for-any-task',
+              date: '2026-12-03',
+              startTime: '09:00',
+              endTime: '09:15',
+            },
+            { id: 'morning', date: '2026-12-03', startTime: '10:00', endTime: '10:45' },
+            { id: 'afternoon', date: '2026-12-03', startTime: '13:00', endTime: '13:30' },
+            { id: 'next-week', date: '2026-12-08', startTime: '14:00', endTime: '16:00' },
+          ],
+        }),
+      );
+
+      const generate = screen.getByRole('button', { name: 'Generate weekly schedule' });
+      await waitFor(() => expect(generate.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(generate);
+
+      const calendar = await screen.findByRole('table', { name: /Weekly calendar/ });
+      expect(
+        await within(calendar).findByRole('button', { name: 'Send email, 10:00–10:45, Scheduled' }),
+      ).toBeDefined();
+      expect(
+        within(calendar).getByRole('button', { name: 'Make call, 13:00–13:30, Scheduled' }),
+      ).toBeDefined();
+
+      if (fitsLater) {
+        expect(screen.queryByRole('region', { name: 'Unscheduled tasks' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+        expect(
+          await screen.findByRole('button', { name: 'Write report, 14:00–16:00, Scheduled' }),
+        ).toBeDefined();
+      } else {
+        const unscheduled = screen.getByRole('region', { name: 'Unscheduled tasks' });
+        expect(within(unscheduled).getByText('Write report')).toBeDefined();
+      }
+    },
+  );
 
   it('ignores picker text that is not a calendar date', async () => {
     renderApp(storedPlan());
-    await screen.findByRole('button', { name: 'Remove window 10:00–12:00' });
+    await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' });
 
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Choose a week'), { target: { value: '' } });
 
-    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-12-03');
-    expect(screen.getByRole('button', { name: 'Remove window 10:00–12:00' })).toBeDefined();
+    expect(screen.getByLabelText('Choose a week')).toHaveProperty('value', '2026-12-03');
+    fireEvent.click(screen.getByRole('button', { name: /Thursday, Dec 3/ }));
+    const today = screen.getByRole('region', { name: /Thursday, December 3/ });
+    expect(within(today).getByText('Availability (1)')).toBeDefined();
   });
 
   it('shows a completion in the schedule at once in the Tasks view too', async () => {
     renderApp(storedPlan());
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark Read completed' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark Read completed' }));
     await screen.findByRole('button', { name: 'Mark Read unfinished' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Tasks' }));
@@ -100,7 +171,8 @@ describe('AppLayout on the Plan module', () => {
   it('shows one error in the open view and lets it be dismissed', async () => {
     const storage = storedPlan();
     renderApp(storage);
-    const complete = await screen.findByRole('button', { name: 'Mark Read completed' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Read, 10:00–11:00, Scheduled' }));
+    const complete = screen.getByRole('button', { name: 'Mark Read completed' });
     storage.failWrites = true;
 
     fireEvent.click(complete);
