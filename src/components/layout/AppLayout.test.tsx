@@ -64,26 +64,32 @@ const storedPlan = () =>
   });
 
 describe('AppLayout on the Plan module', () => {
-  it("switches the Plan view's date without a loading state", async () => {
+  it('shows all seven days of the selected week and navigates to another week', async () => {
     renderApp(storedPlan());
-    await screen.findByRole('button', { name: 'Remove window 10:00–12:00' });
+    await screen.findByRole('button', { name: 'Mark Read completed' });
 
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-04' } });
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(7);
+    expect(screen.getByRole('heading', { name: /Monday, Nov 30/ })).toBeDefined();
+    expect(screen.getByRole('heading', { name: /Sunday, Dec 6/ })).toBeDefined();
 
-    // Synchronously: the other date's windows are already held.
-    expect(screen.getByRole('button', { name: 'Remove window 14:00–15:00' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
+    expect(screen.getByRole('heading', { name: /Monday, Dec 7/ })).toBeDefined();
+    expect(screen.queryByText('Read')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Choose a week'), { target: { value: '2026-12-04' } });
+    expect(screen.getByRole('heading', { name: /Friday, Dec 4/ })).toBeDefined();
     expect(screen.queryByText(/Loading/)).toBeNull();
-    expect(screen.getByText(/No schedule for this date yet/)).toBeDefined();
   });
 
   it('ignores picker text that is not a calendar date', async () => {
     renderApp(storedPlan());
-    await screen.findByRole('button', { name: 'Remove window 10:00–12:00' });
+    await screen.findByRole('button', { name: 'Mark Read completed' });
 
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Choose a week'), { target: { value: '' } });
 
-    expect(screen.getByLabelText('Date')).toHaveProperty('value', '2026-12-03');
-    expect(screen.getByRole('button', { name: 'Remove window 10:00–12:00' })).toBeDefined();
+    expect(screen.getByLabelText('Choose a week')).toHaveProperty('value', '2026-12-03');
+    const today = screen.getByRole('region', { name: /Thursday, Dec 3/ });
+    expect(within(today).getByText('Availability (1)')).toBeDefined();
   });
 
   it('shows a completion in the schedule at once in the Tasks view too', async () => {

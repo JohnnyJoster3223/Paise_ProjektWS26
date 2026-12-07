@@ -18,6 +18,7 @@ export type PlanOperations = Pick<
   | 'addWindow'
   | 'removeWindow'
   | 'generate'
+  | 'generateWeeklySchedule'
   | 'dismissError'
 >;
 

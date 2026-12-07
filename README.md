@@ -55,7 +55,7 @@ None needed. The app has no credentials or required settings. Any future setting
 npm run dev
 ```
 
-Open the URL Vite prints (by default <http://localhost:5173>). The app opens on the **Plan** view; switch to **Tasks** with the button in the header.
+Open the URL Vite prints (by default <http://localhost:5173>). The app opens on **Plan**, showing the current Monday–Sunday week. Choose an earlier or later week with the arrows or date picker. Add availability to individual days, then select **Generate weekly schedule** to redistribute open tasks across all upcoming availability windows. Earlier dates remain visible as history. Switch to **Tasks** to manage your task list.
 
 To check a production build locally: `npm run build`, then `npm run preview`.
 

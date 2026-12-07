@@ -1,3 +1,5 @@
+import type { AvailabilityWindowRecord } from '@/domain/models/availabilityWindow';
+import type { DailyScheduleRecord } from '@/domain/models/dailySchedule';
 import { findScheduleCandidates } from '@/domain/scheduling/findScheduleCandidates';
 import { generateDailySchedule } from '@/domain/scheduling/generateDailySchedule';
 import { toCalendarDate, type CalendarDate } from '@/domain/time/calendarDate';
@@ -11,6 +13,7 @@ export interface ScheduleOperations {
    * every write that committed before it (ADR-0002, Decision 7).
    */
   generate(date: CalendarDate): Promise<GenerateOutcome>;
+  generateWeeklySchedule(): Promise<GenerateOutcome>;
 }
 
 export function scheduleOperations(context: OperationContext): ScheduleOperations {
@@ -38,6 +41,45 @@ export function scheduleOperations(context: OperationContext): ScheduleOperation
           );
           await schedules.putAll([schedule]);
           return { result: undefined, committed: { schedules: [schedule] } };
+        },
+      );
+      return outcome.ok ? { status: 'generated' } : FAILED;
+    },
+    async generateWeeklySchedule() {
+      if (!isReady(context)) return FAILED;
+      const now = context.clock();
+      const today = toCalendarDate(now);
+      const outcome = await write(
+        context,
+        MESSAGES.generateWeeklyFailed,
+        async ({ tasks, windows, schedules }) => {
+          let remaining = (await tasks.getAll()).filter((task) => !task.isCompleted);
+          const windowsByDate = new Map<CalendarDate, AvailabilityWindowRecord[]>();
+          // Include old schedule dates so allocations are cleared even if their windows are gone.
+          for (const { date } of await schedules.getFromDate(today)) {
+            windowsByDate.set(date, []);
+          }
+          for (const window of await windows.getAll()) {
+            if (window.date < today) continue;
+            const dayWindows = windowsByDate.get(window.date) ?? [];
+            dayWindows.push(window);
+            windowsByDate.set(window.date, dayWindows);
+          }
+
+          const generated: DailyScheduleRecord[] = [];
+          for (const date of [...windowsByDate.keys()].sort()) {
+            const { schedule } = generateDailySchedule(
+              remaining,
+              windowsByDate.get(date) ?? [],
+              date,
+              now,
+            );
+            generated.push(schedule);
+            const allocated = new Set(schedule.scheduledTasks.map(({ taskId }) => taskId));
+            remaining = remaining.filter(({ id }) => !allocated.has(id));
+          }
+          await schedules.putAll(generated);
+          return { result: undefined, committed: { schedules: generated } };
         },
       );
       return outcome.ok ? { status: 'generated' } : FAILED;

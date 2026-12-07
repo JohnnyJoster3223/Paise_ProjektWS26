@@ -61,6 +61,7 @@ export function PlanProvider({ plan, children }: PlanProviderProps) {
         addWindow: plan.addWindow,
         removeWindow: plan.removeWindow,
         generate: plan.generate,
+        generateWeeklySchedule: plan.generateWeeklySchedule,
         dismissError: plan.dismissError,
       },
       records,
