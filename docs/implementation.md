@@ -2,7 +2,7 @@
 
 > **Phase:** Phase 3 – Implementation
 > **Baseline:** [Architecture Specification](architecture.md) (Phase 2, frozen), [MVP Scope](mvp.md), [Requirements](requirements.md), [Glossary](../GLOSSARY.md)
-> **Status:** Complete for the MVP (December 2026). Acceptance check: §4.
+> **Status:** Complete for the MVP (December 2026). Acceptance check in §4. The weekly planning extension on `feature/weekly-schedule` is described in §2.27–§2.29.
 
 ## 1. Overview
 
@@ -10,20 +10,19 @@ The MVP is a single-page React app that runs entirely in the browser and keeps i
 
 | Tier | Folder | What it holds | Key modules |
 |---|---|---|---|
-| Presentation | `src/components/` | The two views and their parts. Views call Application hooks and use pure Domain Core helpers for form defaults and date checks (§2.21). | `views/PlanView.tsx`, `views/TasksView.tsx`, `schedule/DailySchedule.tsx`, `schedule/NextTaskBanner.tsx`, `tasks/TaskForm.tsx`, `availability/WindowForm.tsx`, shadcn/ui primitives in `ui/` |
-| Application | `src/application/` | The **Plan module**, which holds every record and runs every write (§2.18), the React provider that exposes it, two hooks, and the clock. | `plan/` (`createPlan`, `taskOperations`, `windowOperations`, `scheduleOperations`, `unitOfWork`, `planState`), `context/PlanProvider.tsx`, `hooks/usePlan.ts`, `hooks/useDailyScheduleView.ts`, `clock.ts` |
+| Presentation | `src/components/` | The two views and their parts. Views call Application hooks and use pure Domain Core helpers for form defaults and date checks (§2.21). | `views/PlanView.tsx`, `views/TasksView.tsx`, `schedule/WeeklyCalendar.tsx`, `schedule/DailySchedule.tsx`, `schedule/NextTaskBanner.tsx`, `tasks/TaskForm.tsx`, `availability/WindowForm.tsx`, shadcn/ui primitives in `ui/` |
+| Application | `src/application/` | The **Plan module**, which holds every record and runs every write (§2.18), the React provider that exposes it, its view hooks, and the clock. | `plan/` (`createPlan`, `taskOperations`, `windowOperations`, `scheduleOperations`, `unitOfWork`, `planState`), `context/PlanProvider.tsx`, `hooks/usePlan.ts`, `hooks/useWeeklyScheduleView.ts`, `hooks/useDailyScheduleView.ts`, `clock.ts` |
 | Domain Core | `src/domain/` | Pure functions with no dependencies: the record models, input validation, building and editing records, priority scoring, and scheduling. Every function takes `now` as an argument. | `priority/calculatePriority.ts`, `scheduling/generateDailySchedule.ts`, `scheduling/findScheduleCandidates.ts`, `scheduling/scheduleConsistency.ts`, `scheduling/viewDailySchedule.ts`, `tasks/`, `availability/`, `models/` |
 | Persistence | `src/repositories/` | The `PlanStorage` port (the Repository Seam), its Dexie adapter, an in-memory adapter for tests, and one contract suite that both adapters pass. | `planStorage.ts`, `dexie/DexiePlanStorage.ts`, `dexie/db.ts`, `memory/InMemoryPlanStorage.ts`, `planStorageContract.ts`, `errors.ts` |
 
 `src/main.tsx` is the composition root. It creates the Dexie storage and passes it, with the system clock, to `createPlan`, then wraps the app in `PlanProvider`.
 
-**What happens when the user clicks _Generate schedule_ on the Plan view:**
+**Weekly generation on the Plan view**
 
-1. `DailySchedule` calls `usePlan().generate(date)`.
-2. The Plan module's `scheduleOperations.generate` reads `now` from its clock and opens one write transaction through `PlanStorage`.
-3. Inside that transaction it reads the tasks and the schedules from today onward. The Domain Core's `findScheduleCandidates` drops completed tasks and tasks reserved by another date (§2.3). `generateDailySchedule` ranks the candidates and places each one, whole, in the first window gap where it fits (ADR-0003, §2.4).
-4. It stores the new schedule in place of the date's old one. If the transaction fails, the held records stay as they were and `error` is set (NFR-04).
-5. Once the transaction commits, the Plan's held records change and `PlanProvider` re-renders. `useDailyScheduleView(date)` derives the scheduled items, the Unscheduled Tasks and the Next Task from those records with one `now` (`viewDailySchedule`).
+1. `PlanView` calls `usePlan().generateWeeklySchedule()`. The selected week controls which dates the calendar displays. Generation considers saved availability from today onward across weeks.
+2. The Plan module captures `now` once and opens a write transaction through `PlanStorage`. It reads open tasks, availability windows and existing schedules from today onward.
+3. It visits the dates in order and reuses `generateDailySchedule` to assign whole task blocks by priority. A task that receives a block is removed from the candidates for later dates in the same run (§2.27, §2.29).
+4. It saves the generated daily records together. After commit, `useWeeklyScheduleView` derives the visible week, the next task for today and the list of open tasks without an upcoming slot. A failure shows a save error and keeps the previous plans (NFR-04).
 
 Every other write follows the same path: it validates in the Domain Core, runs one transaction over `PlanStorage`, and updates memory only after the commit. That is how a deleted task or a removed window takes its schedule entries with it atomically (§2.6, §2.17).
 
@@ -47,6 +46,8 @@ Append new entries at the end: the ADRs cite these section numbers, so existing 
 
 ### 2.3 Reserved tasks: only today's and future schedules bind a task
 
+_This reservation rule applies to single-date generation via `generate(date)`. Weekly generation replaces upcoming allocations as described in §2.27._
+
 - **Baseline:** `mvp.md` §4.1 says a task scheduled on one date is excluded from other dates. `architecture.md` §7.3 derives unscheduled tasks per date only, ignoring other dates.
 - **Change:** a task is **reserved** while it appears in the daily schedule of today or a future date. Generating a date's schedule considers only **schedule candidates**: unfinished tasks not reserved by another date. Schedules of past dates reserve nothing, so unfinished tasks from past plans become candidates again automatically. A task reserved by another date is not listed as unscheduled for the viewed date. (Terms: see [Glossary](../GLOSSARY.md).)
 - **Why:** taken literally, §4.1 would leave an unfinished task from yesterday's plan reserved forever. The MVP has no manual "remove from plan" action, so that task could never be scheduled again.
@@ -56,14 +57,14 @@ Append new entries at the end: the ADRs cite these section numbers, so existing 
 - **Baseline:** ADR-0003 allocates from the start of each availability window.
 - **Change:** when the target date is today, each window is clipped to start at the current time, rounded up to the next 5 minutes. Windows that have already ended are dropped. Other dates are unaffected.
   - The unscheduled reason still comes from the date's windows as saved, so a task that finds no time left today is listed as `EXCEEDS_REMAINING_CAPACITY` ("does not fit in the remaining time"), not as having no windows.
-  - When the selected date is today, `useDailyScheduleView(date)` exposes the **next task**: the earliest block in today's schedule whose task is unfinished, derived by the Domain Core's `findNextTask`. It stays the next task after its start time has passed (spec #18). The Plan view shows it in a banner above the date picker, or a message when there is none. If the plan stays open past midnight, nothing refreshes on its own. The view is derived again only after a change to the records or the selected date. At that point the previous date is no longer today, so its banner disappears. The picker's "today" is still the date when the page loaded (§2.18), but picking the new date shows that date's banner. A generation always reads the current date for the reservation rule (§2.3).
+  - `viewDailySchedule` exposes the **next task** for today's date. This is the earliest block whose task is unfinished, even after its start time has passed (spec #18). The weekly Plan view shows the banner when today is in view (§2.28). The view does not refresh on a timer. It is derived again after a record or date change. The picker's **Current week** reference uses `today` from provider mount (§2.18), while each generation reads the current time from the Plan clock.
 - **Why:** NFR-01 makes the next task's start time the central cue. A plan generated at 14:00 must not place that task at 09:00.
 
 ### 2.5 Two views instead of three, no router
 
 - **Baseline:** three views: Dashboard, Task Management, Daily Schedule.
 - **Change:** two views, switched by plain application state:
-  - **Plan:** a date picker defaulting to today, the next-task banner when the date is today, availability windows, the daily schedule, and unscheduled tasks.
+  - **Plan:** the calendar week containing today by default, with a week picker, previous and next week controls, the next-task banner when today is in view, per-day availability and schedule details, and a shared unscheduled task list (§2.27–§2.28).
   - **Tasks:** the priority-ranked task list plus create, edit, and delete, and a section of completed tasks that can be marked unfinished again.
 - **Why:** the Dashboard was the Daily Schedule for today plus the next-task banner. With two views a router adds more (route config, base path handling) than it removes.
 
@@ -177,8 +178,8 @@ _Partly superseded by §2.18: the second and third bullets are gone (repository 
 - **Baseline:** ADR-0004 gives each record type its own Context, Provider and hook over its own repository interface (§2.15, §2.16, §2.17). Each provider read its own records, and the schedule provider absorbed the schedules that task and window writes rewrote (`updatedSchedules`). Generation built the schedule from the records held in memory and saved it outside any transaction: ADR-0002 Decision 7 covered only task and window writes.
 - **Change:**
   - One **Plan module** (`src/application/plan`, plain TypeScript, imported only through its entry point) holds every task, availability window and daily schedule, loaded once at start-up in one read transaction. Every write, generation included, reads what it needs, applies its Domain Core rule and writes in one transaction of the `PlanStorage` port, whose only operation runs a unit of work over plain record stores. The held records change only once the transaction commits; a failure leaves them as they were and sets `error` (NFR-04). Every operation is refused until the load succeeded (`isReady`). `isLoading` stays true until the load succeeded or failed, so a dismissed load failure does not look like a pending load.
-  - `PlanProvider` puts the module in context and re-renders on every change it confirms. `usePlan()` returns `tasks`, `rankedTasks` (with each task's `PriorityBreakdown`, ranked at the provider's clock, §2.13), `completedTasks`, `windowsByDate`, `isLoading`, `isReady`, `error`, the operations (`createTask`, `updateTask`, `deleteTask`, `completeTask`, `markTaskUnfinished`, `addWindow`, `removeWindow`, `generate(date)`, `dismissError`), and `today`: the clock's calendar date when the provider mounted. The provider reads the clock the Plan was created with (`plan.clock`), so ranking, `today` and the daily schedule view never use a different time source from the writes. `useDailyScheduleView(date)` returns the Domain Core's `viewDailySchedule` for that date (scheduled items, Unscheduled Tasks and Next Task, all from one `now`), memoised on the held records, the date and the clock.
-  - The Plan view holds `selectedDate` as its own state, starting from `today`, and ignores picker text that is not a calendar date. Both views show the one `error`, and either can dismiss it.
+  - `PlanProvider` puts the module in context and re-renders on every change it confirms. `usePlan()` returns `tasks`, `rankedTasks` (with each task's `PriorityBreakdown`, ranked at the provider's clock, §2.13), `completedTasks`, `windowsByDate`, `isLoading`, `isReady`, `error`, the operations (`createTask`, `updateTask`, `deleteTask`, `completeTask`, `markTaskUnfinished`, `addWindow`, `removeWindow`, `generate(date)`, `generateWeeklySchedule()`, `dismissError`), and `today`: the clock's calendar date when the provider mounted. The provider reads the clock the Plan was created with (`plan.clock`), so ranking, `today` and the daily schedule view never use a different time source from the writes. `useDailyScheduleView(date)` returns the Domain Core's `viewDailySchedule` for that date (scheduled items, Unscheduled Tasks and Next Task, all from one `now`), memoised on the held records, the date and the clock.
+  - The Plan view holds `selectedDate` as its own state, starting from `today`. It uses that date to derive the visible Monday–Sunday week and ignores invalid picker input. Both views show the one `error`, and either can dismiss it.
   - The composition root (`src/main.tsx`) creates one Dexie `PlanStorage` and one Plan module with the system clock, and wraps the app in `PlanProvider`.
 - **Why:** keeping a plan consistent was spread over three providers, three repository interfaces, two adapters and a render-time merge, and generation could put a deleted task back into storage. With one owner, every rule that touches a schedule runs inside one transaction and is testable without React, and both adapters are held to one contract. Because every date's records are held, switching the Plan view's date needs no read and shows no loading state, and a completion shows in both views at once. The selected date is a UI concern, so it moved into the view.
 
@@ -187,7 +188,7 @@ _Partly superseded by §2.18: the second and third bullets are gone (repository 
 - **Baseline:** ADR-0004 names the result types `SaveTaskResult`, `DeleteTaskResult`, `CompleteTaskResult`, `AddWindowResult`, `RemoveWindowResult` and `GenerateScheduleResult`. `addWindow(input: WindowInput)` uses the provider's selected date, and each provider's clock defaults to the system clock (§2.7).
 - **Change:**
   - The types are `SaveTaskOutcome`, `DeleteTaskOutcome`, `CompleteTaskOutcome`, `AddWindowOutcome`, `RemoveWindowOutcome` and `GenerateOutcome` (`src/application/plan/outcomes.ts`). `usePlan` re-exports them.
-  - `addWindow(input: AddWindowInput)` takes the date with the times (`AddWindowInput extends WindowInput { date }`). `generate(date)` takes it too.
+  - `addWindow(input: AddWindowInput)` takes the date with the times (`AddWindowInput extends WindowInput { date }`). `generate(date)` takes a date too. `generateWeeklySchedule()` takes no date because it processes all upcoming availability (§2.27).
   - `createPlan({ storage, clock })` requires the clock, with no default. `PlanProvider` has no clock prop and reads `plan.clock`.
 - **Why:** an operation reports one of several outcomes, not a single result value, and the new name says so. No provider holds a selected date any more (§2.18), so the view passes it. Without a default, a test cannot accidentally run on the real clock, and the composition root is the one place that picks the system clock.
 
@@ -245,9 +246,33 @@ _Partly superseded by §2.18: the second and third bullets are gone (repository 
 
 ### 2.26 Unscheduled tasks are listed only once a date has a schedule
 
+_This section describes the daily view model. The weekly view derives a shared list independently of whether a schedule has been generated (§2.27)._
+
 - **Baseline:** ADR-0002 Decision 3 and `architecture.md` §7.3 derive the unscheduled tasks of a date, and do not say what a date without a schedule shows.
 - **Change:** `viewDailySchedule` lists no Unscheduled Tasks for a date that has no schedule yet. The Plan view says "No schedule for this date yet". The Glossary defines an Unscheduled Task relative to a generated schedule. Allocations of tasks that no longer exist are skipped when the view is derived.
 - **Why:** before generation, the Tasks view already lists every candidate in priority order, so a second list would repeat it. DoD item 4 concerns tasks that do not fit a generated schedule. Deleting a task already removes it from every schedule (§2.6), so skipping a missing task only guards the view against a record that should not exist.
+
+### 2.27 Weekly planning replans all upcoming availability
+
+- **Baseline:** `mvp.md` §4 covers one selected date at a time, with allocations on other current or future dates reserved (§2.3).
+- **Change:** **Generate weekly schedule** redistributes all open tasks, including overdue tasks and tasks with an existing upcoming allocation. The Plan module visits every date from today onward that has saved availability or an existing schedule. Today's windows are clipped to the next five-minute mark (§2.4). Each open task can receive at most one block across the generated dates. Its deadline and importance still determine its priority. Existing allocations on those dates are replaced together, including schedules whose windows have been removed. Older date records are kept as history when generating. The operation uses the existing daily schedule records and IndexedDB schema (§2.25).
+- **Unscheduled tasks:** `useWeeklyScheduleView` shows one priority-ranked list for a week that includes today or a future date. The list includes open tasks with no allocation from today onward across any week. It distinguishes missing upcoming availability from a task without an assigned slot. A task from an older schedule can still be considered for planning if it remains open.
+- **Why:** the date picker selects what the user sees, while the generation button can use all of the availability they have entered.
+
+### 2.28 Calendar table and day details
+
+- **Baseline:** the original Plan view showed the selected date's tasks and availability as lists (§2.5).
+- **Change:** `WeeklyCalendar` renders Monday through Sunday as table rows and uses a shared hourly time axis for the columns. The default timeline covers 08:00–18:00 and extends to whole-hour boundaries for earlier or later availability or tasks in the displayed week. Position and width use each block's exact start and end minute. Availability is shown behind scheduled tasks. Today is highlighted, past days are muted and read-only in Plan, and the day column remains visible during horizontal scrolling.
+- **Navigation and editing:** Plan opens on the current week. The arrows move one week at a time, the date picker opens the week containing the chosen date, and **Current week** returns to the week containing today. Selecting a day or task block opens the day's details, where upcoming availability can be added or removed and scheduled tasks can be marked completed or unfinished. The next-task banner appears above the calendar when the displayed week includes today.
+- **Why:** the shared time scale makes it easier to compare availability and task duration across the week while retaining access to full task and window details on smaller screens.
+
+### 2.29 Weekly slot selection uses the smallest compatible window
+
+- **Observed case:** with separate 45-minute and 30-minute windows on the same day, a 30-minute task could take the first, larger window. A 45-minute task would then be left for another day even though both tasks could fit that day.
+- **Change:** weekly generation still considers dates chronologically and tasks in priority order. Within a date it checks the remaining capacity of each window and picks the compatible one that leaves the least unused time. Equal fits go to the earlier window. If a task fits nowhere on that date, the planner continues with the remaining tasks and retains the skipped task as a candidate for later dates. If it finds no place across the upcoming dates, the task appears under **Unscheduled tasks**. The single-date operation continues to use the earliest compatible window.
+- **Why:** using the tighter window leaves larger gaps available for tasks that need a longer contiguous block.
+
+The design discussion and translated prompts are recorded in [AI Usage](ai-usage.md#weekly-planning-design-calendar-view-and-unit-tests).
 
 ## 3. Technical Decisions
 
@@ -280,7 +305,7 @@ _Partly superseded by §2.18: the second and third bullets are gone (repository 
 - **Time input:** availability windows are typed as 24-hour `HH:mm` text, not with a native time picker, which shows AM/PM in some locales. The Domain Core trims the text and accepts `00:00`–`23:59`; a window ends on the day it starts.
 - **Duration input:** required positive whole minutes, pre-filled with 30 so a title is all a user must type (FR-TM-01, FR-TM-05).
 - **Input limits:** title trimmed and 1–200 characters, description at most 2000 characters, duration 1–1440 minutes (a longer task could never fit a day).
-- **UI language and formats:** English UI, 24-hour `HH:mm` times, dates in the browser's locale format.
+- **UI language and formats:** English UI, 24-hour `HH:mm` times, calendar labels with English month and weekday names, and a native date picker whose display follows the browser locale.
 - **Dependency policy:** runtime dependencies are limited to the Phase 2 stack (React, Dexie, Tailwind CSS, shadcn/ui components as needed, Lucide). Any other dependency needs a stated justification in its PR. No router, form, date, state, or UUID library (`crypto.randomUUID()` is built in).
 - **Database schema version 1:** declares the three object stores of ADR-0002 (`tasks`, `availabilityWindows`, `dailySchedules`) with ADR-0002's indexes (§2.25). It has not needed an upgrade. Database name `SmartTaskManagerDB`; tests pass their own name.
 - **Persistence errors:** `DexiePlanStorage` wraps every storage exception in a `PersistenceError` (original kept as `cause`). The Plan module turns any failed transaction into one user-facing `error` message (§2.25). Both views show it in an inline alert at the top of the view (on Plan, below the Next-task banner), and either view can dismiss it. No toast library is added.
@@ -296,9 +321,18 @@ Tests are written test-first during Phase 3, at three seams:
 2. **Plan module over the Repository Seam:** `InMemoryPlanStorage` implements the `PlanStorage` port and backs the Plan module's tests: start-up load, task, window and schedule operations, and the consistency rules inside one transaction. Its `failReads` / `failWrites` switches verify NFR-04: a failed save leaves the held records unchanged and sets `error`.
 3. **Storage adapters:** `DexiePlanStorage` (against `fake-indexeddb`, a dev dependency) and `InMemoryPlanStorage` both run one shared contract suite (`repositories/planStorageContract.ts`), which covers atomicity, record order and read-only transactions. `planOnDexie.test.ts` runs a delete racing a generation on real IndexedDB transactions.
 
-Systematic UI testing is due in Phase 4. Two component tests exist already: the app-shell smoke test (`AppLayout.test.tsx`), which renders the app and switches views, and `TasksView.test.tsx`, which covers the task list and its actions. A hook test covers `useDailyScheduleView`.
+Component coverage includes the app shell and Plan interactions (`AppLayout.test.tsx`), task management (`TasksView.test.tsx`), and the calendar grid (`WeeklyCalendar.test.tsx`). A hook test covers `useDailyScheduleView`.
 
-As of this ticket, the suite has 28 test files. `npm run check` (typecheck, lint, format check, tests, build) runs in CI on every pull request.
+Weekly planning verification includes:
+
+- `calendarWeek.test.ts` covers Monday–Sunday boundaries, year rollover and calendar-day offsets across a daylight saving transition.
+- `generateWeeklySchedule.test.ts` covers redistribution across weeks, historical schedule preservation and rollback on a failed write.
+- `WeeklyCalendar.test.tsx` covers the seven ordered weekdays, the time axis and its expansion, minute-level placement, and task and day accessibility states.
+- `AppLayout.test.tsx` exercises the **Generate weekly schedule** button with short windows. It checks that shorter tasks are placed both when the high-priority task fits in a later week and when it remains unscheduled.
+- A Chromium check at 390 and 1280 pixels verified the seven rows, horizontal scrolling on the narrower viewport, the pinned day column and opening a task's day details.
+
+On the weekly scheduling branch, `npm run check` passed with 294 tests in 31 files. CI runs the same typecheck, lint, formatting, test and build steps on pull requests into `phase-3/mvp` and `main`.
+
 
 **Acceptance check (MVP 11, #29):** before the hand-in, the MVP Definition of Done (`mvp.md` §6) and NFR-01 to NFR-04 were walked through by hand in the running app, started on a fresh clone from the README alone. For NFR-04, a failed save was forced from the browser console by making every IndexedDB write throw. The checklist with each item's result, the date and the browser is in the PR of #29.
 
