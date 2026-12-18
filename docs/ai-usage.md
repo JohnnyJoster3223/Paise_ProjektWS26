@@ -345,3 +345,31 @@ The assistant added dedicated Vitest and Testing Library tests for weekday order
 
 The implementation and calendar layout were committed as [`7802e78`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/7802e78cb4917b0e3e5545e59732253e15566174) and [`09d6016`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/09d601635460cd597e549c7c577f40e704618135). The unit tests and this entry are on the same feature branch.
 In contrast to phase 2, the main difference was the model used -- mostly Claude Opus 5.5 on medium reasoning (high for the initial planning) as opposed to Gemini Flash 3.8 for phase 2. The output was noticably more concise and easier to understand, plus Claude used its tooling more efficiently, which meant that output was produced faster. We did try to switch to the cheaper Sonnet 5.5 model for some implementation sessions, but this turned out to produce more minor bugs than it saved time.
+
+## Testing Documentation and Code Coverage
+
+- **Date:** December 18, 2026
+- **AI tool:** ChatGPT (Codex), using the GitHub plugin and local test execution
+- **Purpose:** Document the project's test strategy, test scope, tools, results and quality metrics, and verify the documentation against `main`.
+
+### User Prompts (English Translation)
+
+> Find all tests. Provide their paths and a breakdown of our unit tests and integration tests on the `main` branch.
+
+> Please write a Markdown file, `docs/testing.md`, covering the test strategy, test scope, testing tools used, test results and quality metrics. Do not commit it yet. The testing strategy was TDD, so some problems were prevented from the start. Include Claude's pull requests in your review. Work precisely and avoid mistakes. I expect a well-structured, easy-to-understand Markdown file that describes the testing process concretely and simply. Do not invent testing strategies, and ask if you are unsure about anything.
+
+> I am very happy with it. Could you please add code coverage to Chapter 5?
+
+> Review the last two steps again. Work precisely and accurately. Do not make mistakes or hallucinate.
+
+> Commit the testing file to the requested folder. Then update the AI usage documentation with today's steps. Commit directly to `main`, as the changes are not critical.
+
+### AI Contribution/Reflection
+
+The assistant inspected the `main` source tree, test files, test configuration, project documentation and Claude Code pull requests. It identified 31 automated test files containing 294 test cases: 184 domain unit tests, 108 integration tests and two structural tests. The counts were confirmed against the GitHub Actions run on the `3e37de6` commit, which also recorded successful type checking, linting, formatting checks and the production build.
+
+The assistant drafted [testing.md](testing.md), describing the documented test-first workflow and concrete regression tests from the pull requests. It distinguished Claude's recorded Chromium acceptance pass from the human walkthrough checklist, whose tester, date and browser fields were left blank.
+
+At the user's request, the assistant measured coverage with Vitest and the V8 coverage provider (both version 5.1.2) in an isolated local copy with source files and test configuration matching `main`. All 294 tests passed. Across 59 source files, statement coverage was 95.14%, branch coverage 92.88%, function coverage 95.45% and line coverage 95.59%. A subsequent review repeated the measurement using Node.js 26.13.1 (the CI version) and reproduced the same totals and per-file coverage. The document records the remaining coverage gaps and the commands needed to reproduce the measurement. The provider was installed temporarily, and no project dependencies or CI configuration were changed.
+
+The review also qualified the description of the ticket workflow to match the available evidence. After the user's approval to commit directly to `main`, the test documentation was committed as [`7a0ed68`](https://github.com/JohnnyJoster3223/Paise_ProjektWS26/commit/7a0ed68422bd7eb4eec77b613de326947384ab99).
